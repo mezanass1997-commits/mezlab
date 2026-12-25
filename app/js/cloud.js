@@ -33,7 +33,7 @@
       if (d.metadata.fromCache && !d.exists) return; const st = d.exists ? d.data().status : 'gone'; if (st !== 'ok') { kick(u, st); return; }
       C.name = d.data().name || ''; enter(); if (now() - (d.data().seen || 0) > DAY * .8) fs.doc('users/' + u.uid).update({ seen: now() }).catch(() => {});
     }, (e) => { if (e.code === 'permission-denied') { Store.err = 'permission_denied'; state(); } });
-    fs.doc('config/admin').get().then((d) => { if (C.user?.uid !== u.uid) return; C.admin = d.exists && d.data().uid === u.uid; ready(); }).catch(() => {});
+    fs.doc('config/admin').get().then((d) => { if (C.user?.uid !== u.uid) return; C.admin = d.exists && d.data().uid === u.uid; ready(); if (C.admin) fs.doc('config/app').get().then((x) => x.exists || fs.doc('config/app').set({ open: true, at: now() })).catch(() => {}); }).catch(() => {});
   }
   // compte bloqué ou supprimé par l'admin : rien ne reste sur l'appareil
   async function kick(u, st) { off?.(); off = null; said = st === 'ban' ? 'Ton accès à MezLab est bloqué. Contacte l’admin.' : 'Ce compte a été supprimé.'; ls.set('mb.acc', null); closePop(); await Store.leave(); App.page('home'); if (st !== 'ban') await u.delete().catch(() => {}); await auth.signOut().catch(() => {}); if (!C.user) return; C.user = null; show(true); msg(said); said = ''; }
