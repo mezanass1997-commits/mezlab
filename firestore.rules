@@ -33,10 +33,11 @@ service cloud.firestore {
         || (admin() && !me(uid) && request.resource.data.status in ['ok', 'ban', 'gone'] && resource.data.status != 'gone'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'email', 'name']));
     }
-    // stratégies : chacun voit seulement les siennes ; un compte bloqué ne voit plus rien.
-    // l'admin peut seulement vider un compte qu'il a supprimé
+    // chacun voit seulement ses documents ; un compte bloqué ne voit plus rien.
+    // l'admin lit les stratégies (codes) et leurs résultats (runs), et vide un compte qu'il a supprimé
     match /u/{uid}/{col}/{id} {
-      allow read, delete: if (me(uid) && person(uid).status == 'ok') || (admin() && person(uid).status == 'gone');
+      allow read: if (me(uid) && person(uid).status == 'ok') || (admin() && (col in ['codes', 'runs'] || person(uid).status == 'gone'));
+      allow delete: if (me(uid) && person(uid).status == 'ok') || (admin() && person(uid).status == 'gone');
       allow create, update: if me(uid) && person(uid).status == 'ok'
         && col in ['codes', 'sessions', 'rules', 'notes', 'draws', 'runs']
         && request.resource.data.keys().hasOnly(['j', 'at'])
