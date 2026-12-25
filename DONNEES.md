@@ -1,0 +1,5 @@
+# Journal des données
+
+Écrit par le robot à chaque mise à jour.
+
+- 25/12/2026 : bougies jusqu’au 24/12/2026
