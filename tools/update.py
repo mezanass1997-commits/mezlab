@@ -27,12 +27,12 @@ def main():
     with ThreadPoolExecutor(5) as ex: got = {s: [(k, ex.submit(f, tmp)) for k, f in jobs(s, ym(index['m'][s]['to']))] for s in L}
     for s in L:
         M = index['m'][s]; last = ym(M['to']); F = [(k, f.result()) for k, f in got[s] if f.result()]; S = None; X = [p for k, p in F if k == 'x']
-        if s == 'BTCUSD':
+        if s == 'BTCUSD' and X:
             a = np.concatenate([np.fromfile(p, BAR) for p in X]); S = a['t'].astype(np.int64), a['s'].astype(float); new = [read_btc(p) for k, p in F if k == 'b']
         else:
             new = [read_bin(p) for p in X]
-        if not new:
-            print(f'{s} : rien de nouveau, dernière bougie {last}', flush=True); continue
+        if not new or not X:
+            print(f'{s} : ATTENTION, téléchargement impossible, dernière bougie {last}', flush=True); continue
         x, _ = clean(s, new, S); old = unpack(f'{DATA}/{s}_1_{last.year}.json')
         # les bougies déjà connues doivent être les mêmes, sinon on s'arrête pour ce marché
         i = np.searchsorted(old[0], x[0]); ok = i < len(old[0]); ok[ok] = old[0][i[ok]] == x[0][ok]
@@ -41,7 +41,7 @@ def main():
         # la dernière bougie connue peut être incomplète (fichier du jour) : elle est remplacée
         k = old[0] < M['to']; m = x[0] >= M['to']; one = tuple(np.concatenate((a[k], b[m])) for a, b in zip(old, x)); n = int(m.sum()) - 1
         if n < 1:
-            print(f'{s} : rien de nouveau, dernière bougie {last}', flush=True); continue
+            print(f'{s} : rien de nouveau, {int(ok.sum())} bougies relues et identiques, dernière {last}', flush=True); continue
         years = {last.year, *range(last.year, ym(one[0][-1]).year + 1)}; files, put = write(DATA, s, one, years)
         five = unpack(f'{DATA}/{s}_5.json'); cut = M['to'] // 5 * 5; k = five[0] < cut; tail = agg(5, *(a[one[0] >= cut] for a in one))
         five = tuple(np.concatenate((a[k], b)) for a, b in zip(five, tail)); put(f'{s}_5.json', pack(5, *five)); changed += files
