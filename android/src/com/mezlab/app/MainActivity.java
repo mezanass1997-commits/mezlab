@@ -12,6 +12,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.View;
 import android.webkit.*;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.io.*;
 
@@ -19,17 +20,24 @@ import java.io.*;
 public class MainActivity extends Activity {
   private WebView web;
   private ValueCallback<Uri[]> files;
-  private boolean full;
+  private FrameLayout root;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     final String url = getString(R.string.url), host = Uri.parse(url).getHost();
     web = new WebView(this);
     web.setBackgroundColor(0xFF0C1019);
-    if (Build.VERSION.SDK_INT >= 30) web.setOnApplyWindowInsetsListener((v, in) -> {
-      android.graphics.Insets i = in.getInsets(full ? WindowInsets.Type.ime() | WindowInsets.Type.displayCutout() : WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
-      v.setPadding(i.left, i.top, i.right, i.bottom); return WindowInsets.CONSUMED;
-    });
+    // une WebView ignore ses propres marges : c'est le cadre autour qui laisse la place à l'heure, à la caméra, au clavier et à la barre du bas
+    root = new FrameLayout(this);
+    root.setBackgroundColor(0xFF0C1019);
+    root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    if (Build.VERSION.SDK_INT >= 30) {
+      getWindow().setDecorFitsSystemWindows(false);
+      root.setOnApplyWindowInsetsListener((v, in) -> {
+        android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+        v.setPadding(i.left, i.top, i.right, i.bottom); return WindowInsets.CONSUMED;
+      });
+    }
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setTextZoom(100);
     web.addJavascriptInterface(new Bridge(), "MezAndroid"); // seul le site MezLab s'ouvre ici, les autres liens partent dans le navigateur
@@ -53,7 +61,7 @@ public class MainActivity extends Activity {
         return true;
       }
     });
-    setContentView(web);
+    setContentView(root);
     if (b == null || web.restoreState(b) == null) web.loadUrl(url);
   }
 
@@ -86,11 +94,10 @@ public class MainActivity extends Activity {
 
   @SuppressWarnings("deprecation")
   private void bars(boolean on) {
-    full = on;
     if (Build.VERSION.SDK_INT >= 30) {
       WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
       c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-      if (on) c.hide(WindowInsets.Type.systemBars()); else c.show(WindowInsets.Type.systemBars()); web.requestApplyInsets();
+      if (on) c.hide(WindowInsets.Type.systemBars()); else c.show(WindowInsets.Type.systemBars()); root.requestApplyInsets();
     } else getWindow().getDecorView().setSystemUiVisibility(on ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION : 0);
   }
 

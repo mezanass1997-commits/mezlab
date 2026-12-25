@@ -1,0 +1,60 @@
+name: Ajouter les nouvelles données
+# Une fois par mois. Le robot passe du 2 au 6 : si tout est déjà là, il ne fait rien.
+on:
+  schedule:
+    - cron: '23 5 2-6 * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Mettre à jour maintenant, même si le mois dernier est complet
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: write
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: donnees
+jobs:
+  donnees:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FORCE: ${{ inputs.force }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Prendre les données actuelles
+        run: bash tools/prendre.sh
+      - id: e
+        name: Est-ce qu'il manque quelque chose ?
+        run: |
+          B=$(python3 tools/etat.py app/data); [ "$FORCE" = true ] && B=oui
+          echo "besoin=$B" | tee -a "$GITHUB_OUTPUT"
+      - name: Ajouter les nouvelles bougies
+        if: steps.e.outputs.besoin == 'oui'
+        run: |
+          pip install -q numpy
+          python3 tools/update.py app/data | tee /tmp/maj.txt
+      - name: Vérifier avec les tests de l'app
+        if: steps.e.outputs.besoin == 'oui'
+        run: node tests/run.cjs
+      - name: Ranger et mettre en ligne
+        if: steps.e.outputs.besoin == 'oui'
+        run: |
+          if [ "$(tail -1 /tmp/maj.txt | xargs)" = CHANGES ] && gh release view donnees >/dev/null 2>&1; then echo "Rien de nouveau."; exit 0; fi
+          bash tools/ranger.sh
+          [ -f DONNEES.md ] || printf '# Journal des données\n\nÉcrit par le robot à chaque mise à jour.\n\n' > DONNEES.md
+          printf -- '- %s : bougies jusqu’au %s\n' "$(date +%d/%m/%Y)" "$(python3 -c 'import json,datetime as d; print((d.datetime(1970,1,1)+d.timedelta(minutes=min(v["to"] for v in json.load(open("app/data/index.json"))["m"].values()))).strftime("%d/%m/%Y"))')" >> DONNEES.md
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add DONNEES.md; git commit -qm 'Données du mois ajoutées'
+          for i in 1 2 3; do git pull -q --rebase --autostash origin main && git push -q origin HEAD:main && break; sleep 5; done
+          gh workflow run pages.yml --ref main
+      - name: Tout est complet ?
+        run: python3 tools/etat.py app/data --fin

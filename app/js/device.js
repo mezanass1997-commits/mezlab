@@ -4,6 +4,8 @@
   // donne un fichier au téléphone (l'application Android l'enregistre ou le partage)
   D.send = async (what, name, data, type) => { try { const b = data instanceof Blob ? data : new Blob([data], { type }), u = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); }); return N[what](name, type, u.slice(u.indexOf(',') + 1)) === 'ok'; } catch { return false; } };
   if (N) { try { D.v = N.version(); } catch { /* ancienne version */ } try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { N.copy(String(t)); } } }); } catch { /* on garde celui du navigateur */ } }
+  // APK version 1 : l'heure et la batterie du téléphone étaient dessinées sur la page. On laisse la place ici, sans réinstaller
+  if (N && D.v < 2 && screen.height - innerHeight < 8) document.documentElement.classList.add('edge');
   const APK = 'apk/mezlab.apk';
   D.html = () => N ? `<h3>Application</h3>${D.last > D.v ? `<p class="note">Une nouvelle version de l’application est prête.</p><a class="b blue" href="${APK}">Mettre à jour l’application</a>` : '<p class="note">Application à jour. Les nouveautés de MezLab arrivent toutes seules.</p>'}` : `<h3>Application Android</h3><a class="b line" href="${APK}" download="MezLab.apk"><i class="i dl"></i>Télécharger l’APK</a><p class="note">Pour installer MezLab sur un téléphone Android. Ouvre le fichier, puis accepte l’installation.</p>`;
   if (N) fetch('apk/version.json', { cache: 'no-store' }).then((r) => r.json()).then((j) => { D.last = +j.v || 0; if (D.last > D.v) App.toast('Nouvelle version de l’application : ouvre Réglages.', 7000); }).catch(() => {});

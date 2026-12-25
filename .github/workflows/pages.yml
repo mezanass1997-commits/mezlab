@@ -21,6 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Prendre les dernières données
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: bash tools/prendre.sh
       - run: node tests/run.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
