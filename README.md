@@ -1,0 +1,13 @@
+# MezLab
+
+- `app/` : l'application. `js/data.js` données et timeframes, `js/engine.js` lecture du code Pine (PineTS 0.13.2, licence AGPL-3.0, `app/vendor/pinets-LICENSE.txt`), `js/backtest.js` simulation, `js/analysis.js` règles et analyses, `js/broker.js` ordres du replay, `js/chart.js` et `js/draw.js` chart et dessins, `js/store.js` mémoire locale et en ligne, `js/app.js`, `js/replay.js`, `js/tools.js`, `js/pages.js`, `js/labo.js` écrans ; `js/params.js` paramètres du code Pine et code optimisé, `js/optim.js` recherche des réglages, `js/market.js` dates des news et swap estimé, `js/backup.js` sauvegarde et restauration, `js/home.js` accueil et navigation, `js/share.js` image à partager, `js/firms.js` règles des prop firms (lues le 25/12/2026) et simulation des comptes.
+- Données : prix (bid), spread et nombre de ticks des archives publiques Exness (ticks.ex2archive.com, compte Standard) ; bougies et volume du Bitcoin : fichiers publics Binance. L'app montre les bougies depuis janvier 2020 ; les derniers mois de 2019 sont cachés et servent à préparer les indicateurs.
+- `tools/download.py DOSSIER` (environ 12 Go lus, `gcc` et `unzip` nécessaires) puis `tools/prepare.py DOSSIER app/data` : reconstruit tout.
+- `tools/update.py app/data` : ajoute seulement les nouvelles bougies ; la dernière ligne donne les fichiers à remettre en ligne.
+- `android/` : enveloppe Android (WebView) qui ouvre l'app en ligne ; `android/build.sh` fabrique l'APK. Vérifié : elle se compile et se signe. Pas encore essayée sur un téléphone.
+- `tests/run.cjs` : tests (`node tests/run.cjs`), `tests/serve.cjs PORT` : serveur local.
+
+Tout est gardé en UTC.
+
+## Version en un seul fichier
+`python3 tools/html.py DOSSIER_POLICES DOSSIER_SORTIE` fabrique `MezLab.html` (5m à 1D) et `MezLab-complet.html` (avec 1m et 3m). S'ouvre par double-clic, sans Internet. Polices : fichiers `*-latin-wght-normal.woff2` de `@fontsource-variable/inter` et `@fontsource-variable/jetbrains-mono`.

@@ -1,0 +1,50 @@
+// Worker : charge les données, fait tourner le code Pine par morceaux, simule les trades.
+importScripts('data.js', 'market.js', 'fasttime.js', 'engine.js', 'backtest.js', 'analysis.js', 'firms.js', 'optim.js');
+const files = {}, series = {}, SIG = {}, fine = async (m) => MB.slice(await get(m.sym, +m.tf < 5 ? '1' : '5', m.from, m.to, m.years), m.from, m.to), base = new URL('../data/', self.location.href).href;
+let engine = null, stopId = 0;
+const load = (name) => files[name] ??= (async () => {
+  const r = await fetch(base + name); if (!r.ok) throw new Error('données introuvables : ' + name);
+  return MB.decode(await r.json());
+})().catch((e) => { delete files[name]; throw e; });
+const year = (m) => new Date(m * 6e4).getUTCFullYear();
+// bougies d'un marché ; pour 1 et 3 minutes, seulement les années utiles
+async function get(sym, tf, from, to, years) {
+  if (tf === '1' || tf === '3') {
+    const a = Math.max(years[0], year(from)), b = Math.min(years[years.length - 1], year(to)), k = `${sym}1:${a}-${b}`;
+    const one = series[k] ??= Promise.all(years.filter((y) => y >= a && y <= b).map((y) => load(`${sym}_1_${y}.json`))).then(MB.join);
+    return tf === '1' ? one : series[k + '/3'] ??= one.then((s) => MB.aggregate(sym, s, '3'));
+  }
+  return series[sym + tf] ??= load(sym + '_5.json').then((s) => MB.aggregate(sym, s, tf));
+}
+const ops = {
+  async bars({ sym, tf, from, to, years }) {
+    const s = MB.slice(await get(sym, tf, from, to, years), from, to), o = {};
+    for (const k of ['t', 'o', 'h', 'l', 'c', 's']) if (s[k]) o[k] = Float64Array.from(s[k]);
+    return [o, Object.values(o).map((a) => a.buffer)];
+  },
+  async run({ id, code, sym, tf, p, end, years, draw }, say) {
+    if (!engine) { importScripts('../vendor/pinets.min.browser.js'); engine = PineTSLib.PineTS; }
+    let total = 0, t0 = performance.now();
+    const g = (s, k) => get(s, k, p.warm - 1440, p.to, years);
+    total = MB.slice(await g(sym, tf), p.warm, p.to).t.length;
+    const r = await MB.runPine(engine, code, { sym, tf, get: g, warm: p.warm, from: p.from, end: p.end, to: p.to, now: end, draw, step: (i) => { if (stopId >= id) throw new Error('arrêté'); if (performance.now() - t0 > 150) { t0 = performance.now(); say({ part: i / total }); return new Promise((ok) => setTimeout(ok)); } } });
+    return [r];
+  },
+  async sim({ sym, tf, from, to, years, S, cfg, cost, list }) {
+    let r = list ? MB.fromStrategy(list, cost, MB.slice(await get(sym, +tf < 5 ? '1' : '5', from, to, years), from, to), cfg.tfMin) : MB.simulate(MB.slice(await get(sym, +tf < 5 ? '1' : '5', from, to, years), from, to), S, cfg, cost);
+    if (list && cfg.rules) r = MB.filterRules(r, cfg.rules, cfg.risk || 1);
+    return [{ ...r, stats: MB.stats(r.trades) }];
+  },
+  // optimisation : les signaux sont envoyés une fois, puis beaucoup de réglages sont essayés
+  async gset({ key, S }) { for (const k in SIG) delete SIG[k]; SIG[key] = S; return [true]; },
+  async grid(m, say) { const base = await fine(m), S = SIG[m.key], o = []; let t = performance.now(); for (let i = 0; i < m.cfgs.length; i++) { o.push(MB.segL(MB.simulate(base, S, m.cfgs[i], m.cost).trades, m.L)); if (performance.now() - t > 200) { t = performance.now(); say({ part: i / m.cfgs.length }); await new Promise((ok) => setTimeout(ok)); if (stopId >= m.id) throw new Error('arrêté'); } } return [o]; },
+  // un code relancé avec d'autres paramètres : résumé par périodes
+  async score(m) { const base = await fine(m), r = m.list ? MB.fromStrategy(m.list, m.cost, base, m.cfg.tfMin) : MB.simulate(base, m.S, m.cfg, m.cost); return [{ ...MB.segL(r.trades, m.L), sp: r.sp }]; },
+  async prop({ items, opt }, say) { let K = []; for (const m of items) K = K.concat(MB.marks(await fine(m), MB.addSwap(m.trades, m.sym, m.swap), m.cost)); K.sort((a, b) => a.t0 - b.t0); if (K.length < 20) return [{ n: K.length, rows: [] }]; return [{ n: K.length, from: K[0].t0, to: K[K.length - 1].t1, wk: K.filter((t) => t.wk != null).length, rows: MB.rankPlans(K, opt, (p) => say({ part: p })) }]; }
+};
+onmessage = async (e) => {
+  const m = e.data;
+  if (m.op === 'stop') { stopId = m.upto; return; }
+  try { const [r, tr] = await ops[m.op](m, (x) => postMessage({ id: m.id, ...x })); postMessage({ id: m.id, ok: r }, tr || []); }
+  catch (err) { postMessage({ id: m.id, err: String(err?.message || err), line: err?.line ?? err?.lineNumber ?? null }); }
+};

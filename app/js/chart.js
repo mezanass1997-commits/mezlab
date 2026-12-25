@@ -1,0 +1,306 @@
+// Chart : bougies, zoom, déplacement, réticule, dessins du code Pine et trades. Tout est dessiné sur un seul canvas.
+(function (g) {
+  'use strict';
+  const MB = g.MB;
+  const FONT = '12px Inter, system-ui, sans-serif', BOLD = '600 12px Inter, system-ui, sans-serif';
+  const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const p2 = (x) => (x < 10 ? '0' : '') + x;
+  const lum = (h) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * 3 + ((n >> 8) & 255) * 6 + (n & 255)) / 10; };
+  const PSTEP = [1, 2, 2.5, 5, 10];
+  const TSTEP = [1, 5, 15, 30, 60, 120, 180, 240, 360, 720, 1440, 2880, 7200, 10080, 43200, 129600, 525600];
+
+  class Chart {
+    constructor(el, on) {
+      this.el = el; this.on = on || {}; this.cv = document.createElement('canvas'); this.cx = this.cv.getContext('2d');
+      this.cv.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline:none'; this.cv.tabIndex = 0;
+      this.cv.setAttribute('role', 'img'); this.cv.setAttribute('aria-label', 'Chart en bougies. Flèches : se déplacer. Plus et moins : zoomer.');
+      el.appendChild(this.cv);
+      this.d = null; this.bw = 8; this.right = 0; this.auto = true; this.y0 = 0; this.y1 = 1; this.cross = null; this.trades = []; this.sel = null;
+      this.ov = null; this.show = { lines: true, zones: true, trades: true }; this.tz = 'America/New_York'; this.dec = 2;
+      this.theme = { bg: '#161824', up: '#ffffff', ub: '#ffffff', dn: '#2962ff', grid: false };
+      this.axW = 66; this.axH = 26; this.msg = ''; this.layers = []; this.cut = null; this.hideDate = false;
+      new ResizeObserver(() => this.size()).observe(el); this.size(); this.events();
+    }
+    size() {
+      const r = this.el.getBoundingClientRect(), k = Math.min(3, g.devicePixelRatio || 1);
+      if (!r.width || !r.height) return;
+      const w0 = this.W; this.W = r.width; this.H = r.height; this.k = k;
+      this.cv.width = Math.round(r.width * k); this.cv.height = Math.round(r.height * k);
+      if (!w0 && this.d) this.end();
+      this.draw(true);
+    }
+    // ---- données
+    set(d, tfMin, dec, keep) {
+      const t = keep && this.d ? this.timeAt(this.right) : null;
+      this.d = d; this.tf = tfMin; this.dec = dec; this.sel = keep ? this.sel : null;
+      if (t != null) this.right = this.indexOf(t); else this.end();
+      this.auto = true; this.idx(); this.draw();
+    }
+    view(d) { this.d = d; this.draw(); } // replay : les mêmes bougies, coupées à l'heure du replay
+    follow() { const n = this.d.t.length, v = this.pw / this.bw; if (n > this.right - v * .06) this.right = n + v * .12; }
+    end() { if (this.d) { this.right = this.d.t.length + Math.min(12, this.pw / this.bw * .12); this.draw(); } }
+    get pw() { return Math.max(50, (this.W || 300) - this.axW); }
+    setOverlay(o) { this.ov = o; this.idx(); this.draw(); }
+    setTrades(t) { this.trades = t || []; this.sel = null; this.draw(); }
+    setTheme(t) { this.theme = t; this.draw(); }
+    idx() { // place chaque dessin sur l'index des bougies
+      const o = this.ov, d = this.d; if (!o || !d) return;
+      for (const l of o.lines) for (const s of l.seg) s.i0 = MB.find(d.t, s.t);
+    }
+    indexOf(t) {
+      const T = this.d.t, n = T.length; if (!n) return 0;
+      if (t >= T[n - 1]) return n - 1 + (t - T[n - 1]) / this.tf;
+      if (t < T[0]) return (t - T[0]) / this.tf;
+      const i = MB.find(T, t); if (T[i] === t) return i;
+      return i - 1 + Math.min(1, (t - T[i - 1]) / this.tf) * .999;
+    }
+    timeAt(i) { const T = this.d.t, n = T.length, q = Math.round(i); return q >= n ? T[n - 1] + (q - n + 1) * this.tf : q < 0 ? T[0] + q * this.tf : T[q]; }
+    X(i) { return this.pw - (this.right - i) * this.bw; }
+    I(x) { return this.right - (this.pw - x) / this.bw; }
+    Y(p) { return this.top + (this.y1 - p) / (this.y1 - this.y0) * this.ph; }
+    P(y) { return this.y1 - (y - this.top) / this.ph * (this.y1 - this.y0); }
+    goTo(t, t2) { // centre une date (et montre tout un trade si t2 est donné)
+      if (!this.d) return;
+      const a = this.indexOf(t), b = t2 ? this.indexOf(t2) : a, vis = this.pw / this.bw, need = (b - a) * 1.8 + 20;
+      if (need > vis || this.bw < 3) this.bw = Math.max(1.2, Math.min(t2 ? 14 : 8, this.pw / Math.max(need, 40)));
+      this.right = (a + b) / 2 + this.pw / this.bw / 2; this.auto = true; this.clamp(); this.draw();
+    }
+    clamp() { if (!this.d) return; const n = this.d.t.length, v = this.pw / this.bw; this.right = Math.max(Math.min(n + v * .8, this.right), Math.min(n, v * .2)); }
+    zoom(f, x) {
+      const i = this.I(x), nb = Math.max(.12, Math.min(60, this.bw * f)); this.bw = nb;
+      this.right = i + (this.pw - x) / nb; this.clamp(); this.draw();
+    }
+    // ---- gestes
+    events() {
+      const c = this.cv, P = new Map(); let mode = null, sx = 0, sy = 0, r0 = 0, moved = false, pinch = 0, ya = 0, yb = 0, hold = 0;
+      const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      c.addEventListener('pointerdown', (e) => {
+        const [x, y] = pos(e); c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;
+        if (P.size === 2) { if (mode === 'ext') this.on.up?.(sx, sy, true); clearTimeout(hold); const [a, b] = [...P.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); mode = 'pinch'; this.cross = null; return; }
+        sx = x; sy = y; r0 = this.right; ya = this.y0; yb = this.y1; mode = x > this.pw ? 'price' : y > this.H - this.axH ? 'time' : 'pan';
+        if (mode === 'pan' && this.d && this.on.down?.(x, y, e)) { mode = 'ext'; this.cross = null; this.draw(); return; }
+        if (e.pointerType !== 'mouse') { if (this.cross && mode === 'pan') this.cross = null; hold = setTimeout(() => { if (!moved && mode === 'pan') { mode = 'cross'; this.cross = [sx, sy]; this.draw(); } }, 330); }
+      });
+      c.addEventListener('pointermove', (e) => {
+        const [x, y] = pos(e);
+        if (P.has(e.pointerId)) P.set(e.pointerId, [x, y]);
+        if (!this.d) return;
+        if (mode === 'pinch' && P.size === 2) { const [a, b] = [...P.values()], q = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch > 10) this.zoom(q / pinch, (a[0] + b[0]) / 2); pinch = q; return; }
+        if (mode === 'ext') { this.on.move?.(Math.min(x, this.pw - 1), Math.max(0, Math.min(y, this.H - this.axH)), e); this.draw(); return; }
+        if (!mode) { if (e.pointerType === 'mouse') { this.cross = x < this.pw && y < this.H - this.axH ? [x, y] : null; c.style.cursor = x > this.pw ? 'ns-resize' : y > this.H - this.axH ? 'ew-resize' : this.on.hover?.(x, y) || 'crosshair'; this.draw(); } return; }
+        if (Math.hypot(x - sx, y - sy) > 5) { moved = true; clearTimeout(hold); }
+        if (mode === 'cross') { this.cross = [Math.min(x, this.pw - 1), y]; this.draw(); return; }
+        if (!moved) return;
+        if (mode === 'pan') { this.right = r0 - (x - sx) / this.bw; if (!this.auto) { const k = (y - sy) / this.ph * (yb - ya); this.y0 = ya + k; this.y1 = yb + k; } this.cross = e.pointerType === 'mouse' ? [x, y] : null; this.clamp(); this.draw(); }
+        else if (mode === 'price') { const f = Math.exp((y - sy) / 200), m = (ya + yb) / 2; this.auto = false; this.y0 = m - (m - ya) * f; this.y1 = m + (yb - m) * f; this.draw(); }
+        else if (mode === 'time') { this.right = r0; const f = Math.exp((x - sx) / 200); this.bw = Math.max(.12, Math.min(60, (this._b0 ??= this.bw) * f)); this.clamp(); this.draw(); }
+      });
+      const up = (e) => {
+        clearTimeout(hold); P.delete(e.pointerId); this._b0 = undefined;
+        if (mode === 'ext') { const [x, y] = pos(e); this.on.up?.(x, y); mode = null; this.draw(); return; }
+        if (mode === 'pan' && !moved && this.d) { const [x, y] = pos(e); if (this.on.tap?.(x, y)) { mode = null; this.draw(); return; } const t = this.hit(x, y); this.sel = t; this.on.trade?.(t); this.draw(); }
+        if (mode === 'pinch' && P.size === 1) { const [q] = [...P.values()]; sx = q[0]; sy = q[1]; r0 = this.right; ya = this.y0; yb = this.y1; mode = 'pan'; moved = true; return; }
+        if (!P.size) mode = null;
+      };
+      c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+      c.addEventListener('pointerleave', () => { if (!mode) { this.cross = null; this.draw(); } });
+      c.addEventListener('wheel', (e) => {
+        e.preventDefault(); if (!this.d) return; const [x] = pos(e);
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { this.right += e.deltaX / this.bw; this.clamp(); this.draw(); } else this.zoom(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0016)), Math.min(x, this.pw));
+      }, { passive: false });
+      c.addEventListener('dblclick', (e) => { const [x] = pos(e); if (x > this.pw) this.auto = true; this.draw(); });
+      c.addEventListener('keydown', (e) => {
+        const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (s) { this.right += s * Math.max(1, this.pw / this.bw * .08); this.clamp(); this.draw(); e.preventDefault(); } else if (e.key === '+' || e.key === '=') this.zoom(1.2, this.pw * .7); else if (e.key === '-') this.zoom(1 / 1.2, this.pw * .7); else if (e.key === 'End') this.end();
+      });
+    }
+    hit(x, y) {
+      if (!this.show.trades) return null;
+      let b = null;
+      for (const t of this.trades) {
+        const a = this.X(this.indexOf(t.t0)), z = this.X(t.t1 == null ? this.d.t.length : this.indexOf(t.t1));
+        if (z < 0) continue; if (a > this.pw) break;
+        const lo = Math.min(t.e, t.sl || t.e, t.tp || t.e, t.x ?? t.e), hi = Math.max(t.e, t.sl || t.e, t.tp || t.e, t.x ?? t.e);
+        if (x >= a - 8 && x <= z + 8 && y >= this.Y(hi) - 14 && y <= this.Y(lo) + 14) b = t;
+      }
+      return b;
+    }
+    // ---- dessin
+    draw(now) { if (now) { cancelAnimationFrame(this.raf); this.raf = 0; this.paint(); } else if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); }); }
+    fmt(p) { const s = Math.abs(p).toFixed(this.dec).split('.'); return (p < 0 ? '−' : '') + s[0].replace(/(\d)(?=(\d{3})+$)/g, '$1 ') + (s[1] ? ',' + s[1] : ''); }
+    paint() {
+      const c = this.cx, W = this.W, H = this.H, T = this.theme; if (!W) return;
+      const light = lum(T.bg) > 140, txt = light ? '#3f4757' : '#b4bccb', grid = light ? '#e6e9f0' : '#262d3e', line = light ? '#cfd5e1' : '#2c3447';
+      c.setTransform(this.k, 0, 0, this.k, 0, 0); c.fillStyle = T.bg; c.fillRect(0, 0, W, H); c.font = FONT; c.textBaseline = 'middle';
+      const d = this.d; if (!d || !d.t.length) { c.fillStyle = txt; c.textAlign = 'center'; c.fillText(this.msg || '', W / 2, H / 2); return; }
+      const pw = this.pw, n = d.t.length, ov = this.ov, sub = ov && this.show.lines && ov.lines.some((l) => l.pane === 1 && l.seg.length);
+      const subH = sub ? Math.round((H - this.axH) * .24) : 0, main = H - this.axH - subH;
+      this.top = 10; this.ph = main - 20;
+      const a = Math.max(0, Math.floor(this.I(0)) - 1), b = Math.min(n - 1, Math.ceil(this.I(pw)) + 1);
+      if (this.auto) {
+        let lo = Infinity, hi = -Infinity;
+        for (let i = a; i <= b; i++) { if (d.l[i] < lo) lo = d.l[i]; if (d.h[i] > hi) hi = d.h[i]; }
+        if (this.sel) { for (const p of [this.sel.sl, this.sel.tp]) if (Number.isFinite(p)) { lo = Math.min(lo, p); hi = Math.max(hi, p); } }
+        if (this.extra) for (const p of this.extra) if (Number.isFinite(p)) { lo = Math.min(lo, p); hi = Math.max(hi, p); }
+        if (this.soft && hi > lo) { const m = (hi - lo) * .9, a = lo - m, b = hi + m; for (const p of this.soft) if (p > a && p < b) { lo = Math.min(lo, p); hi = Math.max(hi, p); } } // SL, TP et ordres proches restent visibles
+        if (lo === Infinity) { lo = this.y0; hi = this.y1; } const m = (hi - lo) * .08 || hi * .001 || 1; this.y0 = lo - m; this.y1 = hi + m;
+      }
+      c.save(); c.beginPath(); c.rect(0, 0, pw, main); c.clip();
+      // fond coloré du code
+      if (ov && this.show.lines) for (const [t, col] of ov.bg) { const i = this.indexOf(t); if (i < a || i > b) continue; c.fillStyle = col; c.fillRect(this.X(i) - this.bw / 2, 0, this.bw + .5, main); }
+      // grille + échelle des prix
+      const labs = this.ticks(this.y0, this.y1, this.ph), times = this.timeTicks(a, b);
+      if (T.grid) { c.strokeStyle = grid; c.lineWidth = 1; c.beginPath(); for (const p of labs) { const y = Math.round(this.Y(p)) + .5; c.moveTo(0, y); c.lineTo(pw, y); } for (const [i] of times) { const x = Math.round(this.X(i)) + .5; c.moveTo(x, 0); c.lineTo(x, main); } c.stroke(); }
+      if (ov && this.show.zones) this.zones(c, ov, a, b, true);
+      for (const l of this.layers) l.under?.(c, a, b, txt, main);
+      if (this.show.trades) this.tradeBoxes(c, a, b);
+      this.candles(c, d, a, b, T);
+      if (ov && this.show.lines) { this.plots(c, ov, a, b, 0, main); this.shapes(c, ov, a, b, main); for (const h of ov.h) if (h.pane !== 1) { c.strokeStyle = h.c || txt; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(0, this.Y(h.v)); c.lineTo(pw, this.Y(h.v)); c.stroke(); c.setLineDash([]); } }
+      if (ov && this.show.zones) this.zones(c, ov, a, b, false);
+      if (this.show.trades) this.tradeMarks(c, a, b, T, light);
+      for (const l of this.layers) l.over?.(c, a, b, txt, main, light);
+      const lp = d.c[n - 1], ly = this.Y(lp); c.strokeStyle = txt; c.setLineDash([1, 4]); c.beginPath(); c.moveTo(0, ly); c.lineTo(pw, ly); c.stroke(); c.setLineDash([]);
+      c.restore();
+      if (sub) this.subPane(c, ov, a, b, main, subH, pw, txt, line);
+      // axes
+      c.fillStyle = T.bg; c.fillRect(pw, 0, this.axW, H); c.fillRect(0, H - this.axH, W, this.axH);
+      c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, H - this.axH + .5); c.lineTo(W, H - this.axH + .5); c.stroke();
+      c.fillStyle = txt; c.textAlign = 'left'; for (const p of labs) { const y = this.Y(p); if (y > 8 && y < main - 6 && Math.abs(y - ly) > 16) c.fillText(this.fmt(p), pw + 6, y); }
+      c.textAlign = 'center'; for (const [i, s, big] of times) { const x = this.X(i); if (x > 18 && x < pw - 14) { c.font = big ? BOLD : FONT; c.fillText(s, x, H - this.axH / 2); } } c.font = FONT;
+      if (sub && this._sub) { const q = this._sub; c.textAlign = 'left'; for (const p of this.ticks(q.lo, q.hi, q.h)) { const y = q.Y(p); if (y > q.y0 + 8 && y < q.y0 + q.h - 8) c.fillText(String(Math.abs(p) >= 1000 ? Math.round(p) : +p.toFixed(4)), pw + 6, y); } }
+      if (ly > 0 && ly < main) this.tag(c, pw, ly, this.fmt(lp), '#465069');
+      if (this.show.trades && this.sel) for (const [p, col] of [[this.sel.e, '#2257e7'], [this.sel.sl, '#c81e2e'], [this.sel.tp, '#067a67']]) if (Number.isFinite(p)) this.tag(c, pw, this.Y(p), this.fmt(p), col);
+      for (const l of this.layers) l.axis?.(c, pw, main);
+      if (this.cross) this.crosshair(c, d, n, pw, H, main, light);
+      this.on.view?.(a, b);
+    }
+    tag(c, x, y, s, col) { c.fillStyle = col; c.beginPath(); c.roundRect(x + 1, y - 10, this.axW - 2, 20, 3); c.fill(); c.fillStyle = '#fff'; c.font = BOLD; c.textAlign = 'left'; c.fillText(s, x + 6, y + .5); c.font = FONT; }
+    ticks(lo, hi, h) { const raw = (hi - lo) / Math.max(2, h / 50), e = 10 ** Math.floor(Math.log10(raw)), st = PSTEP.find((q) => q * e >= raw) * e, out = []; for (let p = Math.ceil(lo / st) * st; p <= hi && out.length < 60; p += st) out.push(p); return out; }
+    local(t) { return t + MB.tzOffset(this.tz, t); }
+    timeTicks(a, b) {
+      const d = this.d, out = [], need = 74 / this.bw * this.tf; let st = TSTEP.find((q) => q >= need) || 525600, prev = null, lastX = -1e9;
+      if (this.tf >= 1440 && st < 1440) st = 1440;
+      const key = (L) => st >= 43200 ? (() => { const D = new Date(L * 6e4), m = D.getUTCFullYear() * 12 + D.getUTCMonth(); return Math.floor(m / (st >= 525600 ? 12 : st >= 129600 ? 3 : 1)); })() : Math.floor((st === 10080 ? L - 4 * 1440 : L) / st);
+      let pd = null;
+      for (let i = Math.max(0, a - 1); i <= b; i++) {
+        const L = this.local(this.tf >= 1440 ? d.t[i] + 720 : d.t[i]), k = key(L), day = Math.floor(L / 1440);
+        if (prev !== null && k !== prev) {
+          const x = this.X(i), D = new Date(L * 6e4);
+          if (x - lastX > 58) { const big = day !== pd && pd !== null; if (this.hideDate) { if (st < 1440) out.push([i, p2(D.getUTCHours()) + ':' + p2(D.getUTCMinutes()), big]); lastX = x; pd = day; prev = k; continue; } out.push([i, st >= 43200 ? (D.getUTCMonth() ? MO[D.getUTCMonth()] : String(D.getUTCFullYear())) : big || st >= 1440 ? D.getUTCDate() + ' ' + MO[D.getUTCMonth()] : p2(D.getUTCHours()) + ':' + p2(D.getUTCMinutes()), big || st >= 43200]); lastX = x; pd = day; }
+        }
+        prev = k; if (pd === null) pd = day;
+      }
+      return out;
+    }
+    when(t, short) { if (this.hideDate) { const D = new Date(this.local(t) * 6e4); return this.tf >= 1440 ? 'date cachée' : p2(D.getUTCHours()) + ':' + p2(D.getUTCMinutes()); } const D = new Date(this.local(this.tf >= 1440 ? t + 720 : t) * 6e4), s = D.getUTCDate() + ' ' + MO[D.getUTCMonth()] + ' ' + D.getUTCFullYear(); return this.tf >= 1440 || short ? s : s + ', ' + p2(D.getUTCHours()) + ':' + p2(D.getUTCMinutes()); }
+    candles(c, d, a, b, T) {
+      const w = this.bw;
+      if (w < 1.6) { // très dézoomé : une colonne par pixel
+        c.fillStyle = T.dn === '#ffffff' ? T.up : T.dn; let px = null, hi = 0, lo = 0, o = 0, cl = 0; const up = [], dn = [];
+        const put = () => { if (px !== null) (cl >= o ? up : dn).push([px, this.Y(hi), this.Y(lo)]); };
+        for (let i = a; i <= b; i++) { const x = Math.floor(this.X(i)); if (x !== px) { put(); px = x; hi = d.h[i]; lo = d.l[i]; o = d.o[i]; } else { if (d.h[i] > hi) hi = d.h[i]; if (d.l[i] < lo) lo = d.l[i]; } cl = d.c[i]; }
+        put(); for (const [L, col] of [[up, T.ub || T.up], [dn, T.dn]]) { c.fillStyle = col; for (const [x, y1, y2] of L) c.fillRect(x, y1, 1, Math.max(1, y2 - y1)); }
+        return;
+      }
+      const body = Math.max(1, w > 4 ? Math.floor(w * .72) : w * .7), hb = body / 2, snap = (x) => Math.round(x * this.k) / this.k;
+      for (const up of [true, false]) {
+        const col = up ? T.up : T.dn, bor = up ? T.ub || T.up : T.dn;
+        c.fillStyle = bor; c.beginPath();
+        for (let i = a; i <= b; i++) if ((d.c[i] >= d.o[i]) === up) { const x = snap(this.X(i)), y1 = this.Y(d.h[i]), y2 = this.Y(d.l[i]); c.rect(x - .5, y1, 1, Math.max(1, y2 - y1)); }
+        c.fill(); c.fillStyle = col; c.beginPath();
+        for (let i = a; i <= b; i++) if ((d.c[i] >= d.o[i]) === up) { const x = snap(this.X(i)), y1 = this.Y(Math.max(d.o[i], d.c[i])), y2 = this.Y(Math.min(d.o[i], d.c[i])); c.rect(snap(x - hb), y1, body, Math.max(1, y2 - y1)); }
+        c.fill(); if (bor !== col && w > 4) { c.strokeStyle = bor; c.lineWidth = 1; c.stroke(); }
+      }
+    }
+    plots(c, ov, a, b, pane, H, Y) {
+      Y = Y || ((p) => this.Y(p));
+      for (const l of ov.lines) {
+        if ((l.pane || 0) !== pane) continue;
+        const dots = /circle|cross/.test(l.style), hist = /hist|column/.test(l.style), brk = /br/.test(l.style), stepL = /step/.test(l.style);
+        c.lineWidth = Math.min(4, l.w || 1); c.lineJoin = 'round';
+        for (const s of l.seg) {
+          const f = Math.max(a, s.i0), t = Math.min(b, s.i0 + s.v.length - 1); if (f > t) continue;
+          const jump = this.bw < .8 ? Math.ceil(.8 / this.bw) : 1; let pen = false, col = null, py = 0;
+          const flush = () => { if (pen) c.stroke(); pen = false; };
+          for (let i = f; i <= t; i += jump) {
+            const v = s.v[i - s.i0], k = s.cs ? s.cs[i - s.i0] : l.c;
+            if (v == null || Number.isNaN(v) || (s.cs && !k)) { if (brk || v == null) flush(); continue; }
+            const x = this.X(i), y = Y(v);
+            if (dots) { c.fillStyle = k || '#2962ff'; c.beginPath(); c.arc(x, y, Math.max(1.2, (l.w || 1)), 0, 7); c.fill(); continue; }
+            if (hist) { c.fillStyle = k || '#2962ff'; const z = Y(0); c.fillRect(x - Math.max(.5, this.bw * .35), Math.min(y, z), Math.max(1, this.bw * .7), Math.max(1, Math.abs(z - y))); continue; }
+            if (!pen || k !== col) { const px = pen ? this.X(i - jump) : 0, had = pen; flush(); col = k; c.strokeStyle = k || '#2962ff'; c.beginPath(); if (had) { c.moveTo(px, py); c.lineTo(x, y); } else c.moveTo(x, y); pen = true; } else { if (stepL) c.lineTo(x, py); c.lineTo(x, y); }
+            py = y;
+          }
+          flush();
+        }
+      }
+    }
+    shapes(c, ov, a, b, H) {
+      if (this.bw < .5) return; c.textAlign = 'center'; const d = this.d;
+      for (const [t, loc, sh, col, text, val] of ov.shapes) {
+        const i = Math.round(this.indexOf(t)); if (i < a || i > b || i >= d.t.length) continue;
+        const below = /below|bottom/i.test(loc), x = this.X(i), y = /abs/i.test(loc) && val != null ? this.Y(val) : /top/i.test(loc) ? 14 : /bottom/i.test(loc) ? H - 14 : below ? this.Y(d.l[i]) + 10 : this.Y(d.h[i]) - 10, s = Math.max(3, Math.min(6, this.bw * .6)), dn = /down/i.test(sh);
+        c.fillStyle = col || '#2962ff'; c.beginPath();
+        if (/circle/i.test(sh)) c.arc(x, y, s * .7, 0, 7); else if (/square|diamond|cross|flag/i.test(sh)) c.rect(x - s * .7, y - s * .7, s * 1.4, s * 1.4); else if (/char/i.test(sh)) { c.fillText(text || '•', x, y); continue; } else { const q = dn ? -1 : 1; c.moveTo(x, y - q * s); c.lineTo(x - s, y + q * s); c.lineTo(x + s, y + q * s); }
+        c.fill(); if (text && this.bw > 3) c.fillText(text, x, y + (below ? 14 : -14));
+      }
+    }
+    zones(c, ov, a, b, back) {
+      const H = this.H, vis = (x1, x2) => x2 >= -50 && x1 <= this.pw + 50;
+      if (back) for (const [t1, top, t2, bot, bg, bc, bw, text, tc] of ov.boxes) {
+        if (this.cut != null && t1 >= this.cut) continue; const x1 = this.X(this.indexOf(t1)), x2 = this.X(this.indexOf(this.cut != null ? Math.min(t2, this.cut) : t2)); if (!vis(x1, x2)) continue;
+        const y1 = this.Y(top), y2 = this.Y(bot); if (bg) { c.fillStyle = bg; c.fillRect(x1, y1, x2 - x1, y2 - y1); } if (bc && bw) { c.strokeStyle = bc; c.lineWidth = Math.min(3, bw); c.strokeRect(x1, y1, x2 - x1, y2 - y1); }
+        if (text && x2 - x1 > 30) { c.fillStyle = tc || '#fff'; c.textAlign = 'center'; c.fillText(text, (x1 + x2) / 2, (y1 + y2) / 2); }
+      } else {
+        for (const [t1, p1, t2, p2_, col, w, st] of ov.segs) { if (this.cut != null && Math.max(t1, t2) >= this.cut) continue; const x1 = this.X(this.indexOf(t1)), x2 = this.X(this.indexOf(t2)); if (!vis(Math.min(x1, x2), Math.max(x1, x2)) || !col) continue; c.strokeStyle = lum(this.theme.bg) < 140 && col.toLowerCase().startsWith('#131722') ? '#b4bccb' : col; c.lineWidth = Math.min(4, w || 1); c.setLineDash(/dash|dsh/.test(st) ? [6, 4] : /dot/.test(st) ? [2, 3] : []); c.beginPath(); c.moveTo(x1, this.Y(p1)); c.lineTo(x2, this.Y(p2_)); c.stroke(); } c.setLineDash([]);
+        if (this.bw < 1.6) return;
+        for (const [t, p, text, col, tc, st, yl] of ov.labels) {
+          if (this.cut != null && t >= this.cut) continue; const i = this.indexOf(t), x = this.X(i); if (x < -80 || x > this.pw + 80) continue; const q = Math.max(0, Math.min(this.d.t.length - 1, Math.round(i)));
+          const L = String(text).split('\n').slice(0, 6), y = /above|ab$/.test(yl) ? this.Y(this.d.h[q]) - 6 : /below|bl$/.test(yl) ? this.Y(this.d.l[q]) + 6 : this.Y(p), s = String(st || ''); if (y < -60 || y > H + 60) continue;
+          c.font = '11px Inter, system-ui, sans-serif'; const w = Math.max(...L.map((z) => c.measureText(z).width)) + 10, h = L.length * 13 + 6, none = /none|text_outline/.test(s) || !text;
+          let bx = x - w / 2, by = y - h - 5; if (/label_up|lup/.test(s)) by = y + 5; else if (/label_left/.test(s)) { bx = x + 5; by = y - h / 2; } else if (/label_right/.test(s)) { bx = x - w - 5; by = y - h / 2; } else if (/center|lcr/.test(s) || none) by = y - h / 2;
+          const alpha = col && col.length === 9 ? parseInt(col.slice(7), 16) : 255; if (!none && col && alpha > 8) { c.fillStyle = col; c.beginPath(); c.roundRect(bx, by, w, h, 3); c.fill(); }
+          c.fillStyle = (none || alpha <= 8) && lum(this.theme.bg) < 140 && /^#(131722|000000)/i.test(tc || '#000000') ? '#b4bccb' : tc || '#fff'; c.textAlign = 'center'; L.forEach((z, k) => c.fillText(z, bx + w / 2, by + 10 + k * 13));
+        }
+        c.font = FONT;
+      }
+    }
+    eachTrade(a, b, f) { for (const t of this.trades) { const i = this.indexOf(t.t0); if (i > b) break; const j = t.t1 == null ? this.d.t.length - 1 : this.indexOf(t.t1); if (j < a) continue; f(t, i, j); } }
+    tradeBoxes(c, a, b) {
+      this.eachTrade(a, b, (t, i, j) => {
+        const x1 = this.X(i) - this.bw / 2, x2 = Math.max(x1 + 2, this.X(j) + this.bw / 2), y = this.Y(t.e), s = this.sel === t;
+        for (const [p, col] of [[t.tp, '8,153,129'], [t.sl, '242,54,69']]) if (Number.isFinite(p)) { const z = this.Y(p); c.fillStyle = `rgba(${col},${s ? .3 : .16})`; c.fillRect(x1, Math.min(y, z), x2 - x1, Math.abs(z - y)); }
+      });
+    }
+    tradeMarks(c, a, b, T, light) {
+      const small = this.bw < 2.2, ink = light ? '#131722' : '#e8ebf2'; let lastX = -99;
+      this.eachTrade(a, b, (t, i, j) => {
+        const x1 = this.X(i), x2 = this.X(j), y = this.Y(t.e), buy = t.d > 0;
+        if (!small) { c.strokeStyle = ink; c.lineWidth = 1; c.globalAlpha = .75; c.beginPath(); c.moveTo(x1 - this.bw / 2, y); c.lineTo(Math.max(x1 + 2, x2 + this.bw / 2), y); c.stroke(); c.globalAlpha = 1; }
+        const q = Math.max(0, Math.min(this.d.t.length - 1, Math.round(i))), my = buy ? this.Y(this.d.l[q]) + 8 : this.Y(this.d.h[q]) - 8, s = small ? 3 : 6, k = buy ? 1 : -1;
+        if (!small || x1 - lastX > 5) { c.fillStyle = buy ? '#4c8dff' : '#ff8a3d'; c.strokeStyle = T.bg; c.lineWidth = 2; c.beginPath(); c.moveTo(x1, my); c.lineTo(x1 - s, my + k * s * 1.7); c.lineTo(x1 + s, my + k * s * 1.7); c.closePath(); c.stroke(); c.fill(); lastX = x1; }
+        if (!small && t.x != null && x2 < this.pw + 40) {
+          const win = (t.p ?? 0) > 0, r = Number.isFinite(t.r) ? t.r : null, s2 = (t.how === 'TP' || t.how === 'SL' ? t.how + ' ' : '') + (r != null ? (r > 0 ? '+' : '−') + String(Math.abs(Math.round(r * 100) / 100)).replace('.', ',') + 'R' : (t.pc > 0 ? '+' : '−') + Math.abs(t.pc).toFixed(2).replace('.', ',') + '%');
+          c.font = BOLD; const w = c.measureText(s2).width + 12, yx = this.Y(t.x), up = t.x > t.e, by = up ? yx - 23 : yx + 4; c.fillStyle = win ? '#067a67' : '#c81e2e'; c.beginPath(); c.roundRect(x2 - w / 2, by, w, 19, 4); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(s2, x2, by + 10); c.font = FONT;
+        }
+      });
+    }
+    subPane(c, ov, a, b, y0, h, pw, txt, line) {
+      let lo = Infinity, hi = -Infinity; const L = ov.lines.filter((l) => l.pane === 1);
+      for (const l of L) for (const s of l.seg) for (let i = Math.max(a, s.i0); i <= Math.min(b, s.i0 + s.v.length - 1); i++) { const v = s.v[i - s.i0]; if (v != null && !Number.isNaN(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+      for (const q of ov.h) if (q.pane === 1) { lo = Math.min(lo, q.v); hi = Math.max(hi, q.v); }
+      if (lo === Infinity) return; const m = (hi - lo) * .1 || 1; lo -= m; hi += m; const Y = (p) => y0 + 6 + (hi - p) / (hi - lo) * (h - 12);
+      c.save(); c.beginPath(); c.rect(0, y0, pw, h); c.clip(); this.plots(c, ov, a, b, 1, h, Y); for (const q of ov.h) if (q.pane === 1) { c.strokeStyle = q.c || txt; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(0, Y(q.v)); c.lineTo(pw, Y(q.v)); c.stroke(); c.setLineDash([]); } c.restore();
+      c.strokeStyle = line; c.beginPath(); c.moveTo(0, y0 + .5); c.lineTo(this.W, y0 + .5); c.stroke(); this._sub = { lo, hi, Y, y0, h };
+      
+    }
+    crosshair(c, d, n, pw, H, main, light) {
+      const [x, y] = this.cross, i = Math.max(0, Math.round(this.I(x))), q = Math.min(n - 1, i), cx = this.X(i), col = light ? '#5b6577' : '#8b96ab';
+      c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, H - this.axH); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]);
+      if (y < main) this.tag(c, pw, y, this.fmt(this.P(y)), '#33405c');
+      const s = this.when(this.timeAt(i)); c.font = BOLD; const w = c.measureText(s).width + 14, tx = Math.max(w / 2, Math.min(pw - w / 2, cx)); c.fillStyle = '#33405c'; c.beginPath(); c.roundRect(tx - w / 2, H - this.axH + 3, w, 20, 3); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(s, tx, H - this.axH / 2 + .5); c.font = FONT;
+      this.on.bar?.(q, d);
+    }
+  }
+  MB.Chart = Chart;
+})(self);
