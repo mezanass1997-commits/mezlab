@@ -48,7 +48,7 @@
     for (const col of COLS) db.collection(col).onSnapshot((s) => {
       if (s.metadata.fromCache) return; const seen = new Set(), o = { ...S.c[col] };
       for (const d of s.docs) { const v = d.data(), l = o[d.id]; seen.add(d.id); if (!l || (v.at || 0) >= (l.at || 0) || l._s) { o[d.id] = { ...clone(v), _s: 1 }; put(col + '/' + d.id, o[d.id]); } else push(col, d.id); }
-      for (const k in o) if (!seen.has(k)) { if (o[k]._s) { delete o[k]; del(col + '/' + k); } else push(col, k); }
+      for (const k in o) if (!seen.has(k)) { if (o[k]._s) { delete o[k]; del(col + '/' + k); if (col === 'codes') del('runs/' + k); } else push(col, k); }
       S.c[col] = o; tell(col, '*');
     }, () => { S.online = false; });
   }

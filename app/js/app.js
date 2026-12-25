@@ -10,20 +10,6 @@
   const TFN = Object.fromEntries(MB.TFS), tfMin = (t) => t === 'D' ? 1440 : +t;
   const PER = [['3', '3 derniers mois'], ['6', '6 derniers mois'], ['12', '1 an'], ['36', '3 ans'], ['0', 'Tout, depuis 2020']];
   const THEMES = { ict: ['ICT', { bg: '#161824', up: '#ffffff', ub: '#ffffff', dn: '#2962ff', grid: false }], cla: ['Vert et rouge', { bg: '#131722', up: '#089981', ub: '#089981', dn: '#f23645', grid: true }], noir: ['Noir et gris', { bg: '#000000', up: '#ffffff', ub: '#ffffff', dn: '#6b7280', grid: false }], clair: ['Clair', { bg: '#ffffff', up: '#089981', ub: '#089981', dn: '#f23645', grid: true }], pap: ['Blanc et noir', { bg: '#ffffff', up: '#ffffff', ub: '#111318', dn: '#111318', grid: false }] };
-  const EXEMPLE = `//@version=5
-strategy("Exemple : croisement EMA 20 / 50", overlay=true)
-rapide = ta.ema(close, 20)
-lente  = ta.ema(close, 50)
-atr    = ta.atr(14)
-if ta.crossover(rapide, lente)
-    strategy.entry("Achat", strategy.long)
-    strategy.exit("Sortie achat", "Achat", stop=close - 1.5 * atr, limit=close + 3 * atr)
-if ta.crossunder(rapide, lente)
-    strategy.entry("Vente", strategy.short)
-    strategy.exit("Sortie vente", "Vente", stop=close + 1.5 * atr, limit=close - 3 * atr)
-plot(rapide, "EMA 20", color=color.orange, linewidth=2)
-plot(lente, "EMA 50", color=color.blue, linewidth=2)
-`;
 
   // ---- réglages gardés sur cet appareil
   const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
@@ -347,7 +333,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     else if (q('#runB')) { if (!draft.src.trim()) page('pine'); else if (R?.sim && R.id === draft.id && !R.kind) { page('labo'); return; } run(); }
     else if (q('#run2')) run();
     else if (q('#stop')) { if (running) { running.stop = true; for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); } }
-    else if (q('#newB')) { draft = { id: null, name: '', src: '', sym: S.sym, tf: S.tf, per: '12', sp: null, com: 0, cfg: null, vals: null }; saveDraft(); showErr(); fillPine(); $('src').focus(); }
+    else if (q('#newB')) { draft = VIDE(); saveDraft(); showErr(); fillPine(); $('src').focus(); }
     else if ((x = q('#delB'))) { if (!x.dataset.ok) { x.dataset.ok = '1'; x.classList.add('on'); toast('Touche encore la corbeille pour supprimer « ' + draft.name + ' ».'); setTimeout(() => { delete x.dataset.ok; x.classList.remove('on'); }, 4000); return; } delete x.dataset.ok; x.classList.remove('on'); const id = draft.id; Store.del('codes', id); Store.delRun(id); for (const k of ['rules', 'notes']) if (Store.c[k][id]) Store.del(k, id); draft = { ...draft, id: null, name: '', src: '', cfg: null }; saveDraft(); fillPine(); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (pop) closePop(); else if (App.escape?.()) { /* outil annulé */ } else if (app.dataset.page !== 'chart' && !phone()) page('chart'); } else App.key?.(e); if (e.key === 'Enter' && e.target.matches?.('tr[data-i]')) gotoTrade(+e.target.dataset.i); });
@@ -372,21 +358,24 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
 
   // ---- démarrage
   heads(); applyTheme(); chart.tz = S.tz; place();
-  if (!draft.src && !Object.keys(Store.c.codes).length) { draft.src = EXEMPLE; draft.name = auto(EXEMPLE); draft.tf = '60'; draft.sym = S.sym; }
+  const VIDE = () => ({ id: null, name: '', src: '', sym: S.sym, tf: S.tf, per: '12', sp: null, com: 0, cfg: null, vals: null });
+  if (!draft.id && /Exemple : croisement EMA 20 \/ 50/.test(draft.src)) { draft = VIDE(); saveDraft(); } // l'ancien exemple : l'app s'ouvre vide
   chip();
   App.navs?.();
   // écran du logo : il part dès que les bougies (ou un message d'erreur) sont là
   const splashOff = () => { const x = $('splash'); if (x && !x.classList.contains('off')) { x.classList.add('off'); setTimeout(() => x.remove(), 300); } }; setTimeout(splashOff, 8000);
   fetch('data/index.json').then((r) => { if (!r.ok) throw 0; return r.json(); }).then((j) => { INDEX = j; heads(); App.navs?.(); return loadBars(); }).then(splashOff).catch(() => { splashOff(); chart.msg = 'Impossible de charger les données. Vérifie ta connexion et recharge la page.'; chart.draw(); });
   Store.fail = (col, e) => toast(e?.code === 'quota_exceeded' ? 'La mémoire en ligne est pleine : supprime d’anciennes stratégies.' : 'Un élément est trop grand pour être enregistré en ligne.');
+  let known = new Set(), seen = false;
   Store.on.push((col) => {
     if (col !== 'codes' && col !== '*') return;
-    if (draft.src === EXEMPLE && !R && !running) { const k = Object.keys(Store.c.codes).sort((a, b) => (Store.c.codes[b].at || 0) - (Store.c.codes[a].at || 0))[0]; if (k) { openCode(k); if (INDEX) setSym(draft.sym, draft.tf); else { S.sym = draft.sym; S.tf = draft.tf; } chip(); } }
+    const now = new Set(Object.keys(Store.c.codes)); if (draft.id && known.has(draft.id) && !now.has(draft.id)) { const id = draft.id; draft = VIDE(); saveDraft(); if (R && !R.kind && R.id === id) { R = null; overlay.r = null; chart.setTrades([]); chart.setOverlay(null); legendTrade(null); $('ptable').hidden = true; if (phone()) sheet = 0; else $('res').hidden = true; place(); render(); } chip(); } known = now; // stratégie supprimée, ici ou sur un autre appareil
+    if (!draft.src && !draft.id && !R && !running && !seen) { seen = true; const k = Object.keys(Store.c.codes).sort((a, b) => (Store.c.codes[b].at || 0) - (Store.c.codes[a].at || 0))[0]; if (k) { openCode(k); if (INDEX) setSym(draft.sym, draft.tf); else { S.sym = draft.sym; S.tf = draft.tf; } chip(); } }
     if (app.dataset.page === 'pine') fillPine();
   });
   Object.defineProperties(App, Object.getOwnPropertyDescriptors({ calc, S, $, app, esc, nb, sg, toNum, MOIS, TFN, tfMin, phone, saveSet, toast, rpc, chart, POPS, openPop, closePop, rePop, setSym, page, info, day, iso, dur, cl, theme, legend, legendTrade, heads, chip, render, openRes, overlay, loadBars, run, openCode, fillPine, showErr, isStrat, bare, gotoTrade, U, drawEq, keep, setDraft, spread, swapOf, resOn, narrow, place, peek, explain, auto, CAP, NW, halt: () => { for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); }, 
     get bars() { return bars; }, get R() { return R; }, set R(v) { R = v; }, get tab() { return tab; }, set tab(v) { tab = v; }, get draft() { return draft; }, set draft(v) { draft = v; saveDraft(); }, get INDEX() { return INDEX; }, set sel(v) { sel = v; }, get running() { return running; },
-    needBars: async (t) => { if (bars && t < bars.t[0] + 40 * tfMin(S.tf) && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t - 60 * 1440); await loadBars(true); } }, exemple: EXEMPLE }));
+    needBars: async (t) => { if (bars && t < bars.t[0] + 40 * tfMin(S.tf) && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t - 60 * 1440); await loadBars(true); } } }));
   Store.init();
   self.__mb = { S, get R() { return R; }, get draft() { return draft; }, chart, run, setDraft, fillPine, page };
 }

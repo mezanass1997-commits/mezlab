@@ -1,0 +1,14 @@
+//@version=5
+strategy("Exemple : croisement EMA 20 / 50", overlay=true)
+rapide = ta.ema(close, 20)
+lente  = ta.ema(close, 50)
+atr    = ta.atr(14)
+if ta.crossover(rapide, lente)
+    strategy.entry("Achat", strategy.long)
+    strategy.exit("Sortie achat", "Achat", stop=close - 1.5 * atr, limit=close + 3 * atr)
+if ta.crossunder(rapide, lente)
+    strategy.entry("Vente", strategy.short)
+    strategy.exit("Sortie vente", "Vente", stop=close + 1.5 * atr, limit=close - 3 * atr)
+plot(rapide, "EMA 20", color=color.orange, linewidth=2)
+plot(lente, "EMA 50", color=color.blue, linewidth=2)
+
