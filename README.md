@@ -13,4 +13,4 @@ Tout est gardé en UTC.
 `python3 tools/html.py DOSSIER_POLICES DOSSIER_SORTIE` fabrique `MezLab.html` (5m à 1D) et `MezLab-complet.html` (avec 1m et 3m). S'ouvre par double-clic, sans Internet. Polices : fichiers `*-latin-wght-normal.woff2` de `@fontsource-variable/inter` et `@fontsource-variable/jetbrains-mono`.
 
 ## Firebase
-Le site garde les stratégies dans Firestore, sous `u/<compte>/`. Les règles sont dans `firestore.rules` : chaque compte lit et écrit seulement ses propres documents. Sans compte, tout reste sur l'appareil. La configuration dans `js/cloud.js` est publique par nature ; aucun mot de passe n'est dans ce dépôt.
+Le site demande un compte. Le premier compte créé devient admin (page Comptes : ouvrir ou fermer la création de comptes, bloquer, supprimer). Les stratégies sont dans Firestore, sous `u/<compte>/` ; les règles sont dans `firestore.rules` : chacun lit et écrit seulement ses propres documents, et un compte bloqué ne lit plus rien. La configuration dans `js/cloud.js` est publique par nature ; aucun mot de passe n'est dans ce dépôt.

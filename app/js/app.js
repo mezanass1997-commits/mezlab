@@ -220,7 +220,7 @@
     $('chip').innerHTML = `<i class="i ind"></i><span>${esc(R.name)} <b class="${cl(st.net)}">${U(st.net)}</b> <em>${nb(st.wr, 1)} %, ${st.n} trades</em></span>`; peek();
   }
   const peek = () => { if (phone()) { place(); $('peek').innerHTML = `<s></s><span class="chip">${$('chip').innerHTML}</span>`; } };
-  const page = (p) => { app.dataset.page = p; closePop(); if (p === 'home') App.showHome?.(); if (p === 'strat') App.showStrat?.(); if (p === 'labo') App.showLab?.(); if (p === 'pine') fillPine(); else if (!R) chip(); App.navs?.(); App.turn?.(); };
+  const page = (p) => { app.dataset.page = p; closePop(); if (p === 'home') App.showHome?.(); if (p === 'admin') App.showAdmin?.(); if (p === 'strat') App.showStrat?.(); if (p === 'labo') App.showLab?.(); if (p === 'pine') fillPine(); else if (!R) chip(); App.navs?.(); App.turn?.(); };
   // résultats : sheet = 0 fermé (une ligne sur le téléphone), 1 moitié, 2 tout l'écran
   let sheet = 0; const resOn = () => phone() ? sheet > 0 && !!R : !$('res').hidden;
   const place = () => { const el = $('res'), ph = phone(), w = wide(); app.dataset.side = ph ? '' : w ? 'bottom' : 'right'; el.classList.toggle('nw', !w); if (ph) { el.hidden = !R?.sim && !App.replay?.on; app.dataset.sheet = el.hidden ? '' : sheet; el.style.height = ''; } else { app.dataset.sheet = ''; el.style.height = ''; } $('resW').innerHTML = `<i class="i ${w ? 'sdr' : 'sdb'}"></i>`; $('resW').title = w ? 'Mettre à droite du chart' : 'Mettre en bas du chart'; $('resW').setAttribute('aria-label', $('resW').title); };

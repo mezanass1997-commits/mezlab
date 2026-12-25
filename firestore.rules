@@ -1,10 +1,43 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
-    // chaque compte voit et change seulement ses propres documents
+    function signed() { return request.auth != null; }
+    function me(uid) { return signed() && request.auth.uid == uid; }
+    function cfg(p) { return /databases/$(db)/documents/config/$(p); }
+    function person(uid) { return get(/databases/$(db)/documents/users/$(uid)).data; }
+    function admin() { return signed() && exists(cfg('admin')) && get(cfg('admin')).data.uid == request.auth.uid; }
+    function open() { return exists(cfg('app')) && get(cfg('app')).data.open == true; }
+
+    // le premier compte devient admin, une seule fois, et ça ne change plus
+    match /config/admin {
+      allow get: if signed();
+      allow create: if signed() && !exists(cfg('admin'))
+        && request.resource.data.keys().hasOnly(['uid', 'at']) && request.resource.data.uid == request.auth.uid;
+    }
+    // création de comptes ouverte ou fermée : l'admin décide
+    match /config/app {
+      allow get: if true;
+      allow create, update: if admin() && request.resource.data.keys().hasOnly(['open', 'at']) && request.resource.data.open is bool;
+    }
+    // fiche de chaque compte : status ok, ban ou gone
+    match /users/{uid} {
+      allow get: if me(uid) || admin();
+      allow list: if admin();
+      allow create: if me(uid) && (open() || admin())
+        && request.resource.data.keys().hasOnly(['email', 'name', 'status', 'at', 'seen'])
+        && request.resource.data.email == request.auth.token.email && request.resource.data.status == 'ok'
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.at is number && request.resource.data.seen is number;
+      allow update: if (me(uid) && resource.data.status == 'ok' && request.resource.data.seen is number
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']))
+        || (admin() && !me(uid) && request.resource.data.status in ['ok', 'ban', 'gone'] && resource.data.status != 'gone'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'email', 'name']));
+    }
+    // stratégies : chacun voit seulement les siennes ; un compte bloqué ne voit plus rien.
+    // l'admin peut seulement vider un compte qu'il a supprimé
     match /u/{uid}/{col}/{id} {
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
+      allow read, delete: if (me(uid) && person(uid).status == 'ok') || (admin() && person(uid).status == 'gone');
+      allow create, update: if me(uid) && person(uid).status == 'ok'
         && col in ['codes', 'sessions', 'rules', 'notes', 'draws', 'runs']
         && request.resource.data.keys().hasOnly(['j', 'at'])
         && request.resource.data.j is string && request.resource.data.j.size() < 900000
