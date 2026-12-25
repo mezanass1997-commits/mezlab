@@ -7,3 +7,4 @@ design/
 *.idsig
 __pycache__/
 node_modules/
+!app/apk/mezlab.apk

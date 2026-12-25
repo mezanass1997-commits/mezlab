@@ -3,6 +3,7 @@
   const MB = self.MB, App = self.App, { $, POPS, esc, toast, openPop, closePop } = App, Store = MB.Store, A = App.acts;
   // enregistre un fichier, dans l'app en ligne ou en version HTML
   App.saveFile = async (filename, data, type = 'text/plain') => {
+    if (self.MezAndroid) { const ok = await App.device.send('save', filename, data, type); toast(ok ? 'Enregistré dans Téléchargements, dossier MezLab.' : 'Impossible d’enregistrer le fichier.'); return ok; }
     try { const d = self.claude ? await self.claude.use('downloads') : null; if (d) { await d.save({ filename, data }); return true; } if (self.claude) { toast('Le téléchargement n’est pas possible ici.'); return false; } const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; } catch { toast('Téléchargement annulé.'); return false; }
   };
   const NAMES = { codes: ['stratégie', 'stratégies'], sessions: ['session de replay', 'sessions de replay'], rules: ['groupe de règles', 'groupes de règles'], notes: ['journal', 'journaux'], draws: ['chart avec dessins', 'charts avec dessins'] }, list = (n) => Object.entries(NAMES).filter(([k]) => n[k]).map(([k, [a, b]]) => `${n[k]} ${n[k] > 1 ? b : a}`);

@@ -16,11 +16,11 @@
     text('Résultat du passé, pas une promesse pour la suite.', p, 1278, F(500, 27), G.grey); return c;
   }
   const make = async () => { await document.fonts?.ready; const c = draw(X.d); X.cv = c; $('shI')?.replaceChildren(c); X.blob = await new Promise((ok) => c.toBlob(ok, 'image/png')); };
-  const file = () => `MezLab-${(X.name ? X.d.name : 'resultat').normalize('NFD').replace(/[^\w ()-]/g, '').trim().replace(/\s+/g, '-').slice(0, 50) || 'resultat'}.png`, can = () => { try { return !self.claude && !!navigator.canShare?.({ files: [new File([X.blob || 'x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } };
+  const file = () => `MezLab-${(X.name ? X.d.name : 'resultat').normalize('NFD').replace(/[^\w ()-]/g, '').trim().replace(/\s+/g, '-').slice(0, 50) || 'resultat'}.png`, can = () => { if (self.MezAndroid) return true; try { return !self.claude && !!navigator.canShare?.({ files: [new File([X.blob || 'x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } };
   POPS.share = () => ['Image à partager', `<div id="shI" role="img" aria-label="Aperçu de l’image du résultat"></div><button type="button" class="li" role="checkbox" data-act="shName" aria-checked="${X.name}">Montrer le nom de la stratégie<span class="ck"></span></button><button type="button" class="b blue big" data-act="shSave">Télécharger l’image</button>${can() ? '<button type="button" class="b line" data-act="shSend">Partager</button>' : ''}`];
   App.shareImage = (d) => { if (!d?.st?.n) { toast('Il faut au moins un trade fermé pour faire l’image.'); return; } X.d = d; X.blob = null; $('toast').hidden = true; closePop(); openPop('share'); make(); };
   A.share = () => { const R = App.R; if (!R?.sim) { toast('Lance d’abord un backtest.'); return; } App.shareImage({ name: R.name, sym: R.sym, tf: R.tf, from: R.from, to: R.to, st: R.sim.stats }); };
   A.shName = (b) => { X.name = !X.name; b.setAttribute('aria-checked', X.name); make(); };
-  A.shSave = async () => { if (X.blob && await App.saveFile(file(), X.blob, 'image/png')) toast('Image enregistrée.'); };
-  A.shSend = async () => { try { await navigator.share({ files: [new File([X.blob], file(), { type: 'image/png' })] }); } catch { /* fermé par l'utilisateur */ } };
+  A.shSave = async () => { if (X.blob && await App.saveFile(file(), X.blob, 'image/png') && !self.MezAndroid) toast('Image enregistrée.'); };
+  A.shSend = async () => { if (self.MezAndroid) { if (X.blob && !await App.device.send('share', file(), X.blob, 'image/png')) toast('Le partage n’est pas possible sur ce téléphone.'); return; } try { await navigator.share({ files: [new File([X.blob], file(), { type: 'image/png' })] }); } catch { /* fermé par l'utilisateur */ } };
 }
