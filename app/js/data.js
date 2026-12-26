@@ -40,6 +40,7 @@
   MB.tzOffset = (tz, min) => {
     if (tz === 'UTC') return 0;
     if (tz === 'America/New_York') return MB.nyOffset(min);
+    if (tz === 'Africa/Casablanca' && min >= 29831100) return 0; // le Maroc est revenu à GMT le 20 septembre 2026 ; beaucoup de téléphones et de PC ne le savent pas encore
     const z = tzc[tz] ??= { f: new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }), m: new Map() };
     const k = Math.floor(min / 60); let v = z.m.get(k);
     if (v === undefined) { const o = {}; for (const p of z.f.formatToParts(k * 36e5)) o[p.type] = +p.value; v = Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute) / 6e4 - k * 60; z.m.set(k, v); }

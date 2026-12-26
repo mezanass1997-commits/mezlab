@@ -6,6 +6,8 @@
   MB.tradeDay = (t) => Math.floor((ny(t) + 420) / 1440); // journée de 17:00 à 17:00, New York
   const dateKey = (t) => new Date(ny(t) * 6e4).toISOString().slice(0, 10);
   MB.dateKey = dateKey;
+  // jour de marché : de 17h à 17h, New York, comme la bougie du jour. Le dimanche soir, quand le marché rouvre, compte donc dans lundi. Le Bitcoin ne ferme jamais : jour normal
+  MB.dayKey = (t, sym) => sym === 'BTCUSD' ? dateKey(t) : new Date(MB.tradeDay(t) * 864e5).toISOString().slice(0, 10);
   MB.val = (t, unit) => unit === 'R' ? (Number.isFinite(t.r) ? t.r : 0) : t.pc;
 
   // ---- règles ajoutées par l'utilisateur (rien par défaut)
@@ -48,7 +50,7 @@
 
   // ---- regroupements
   const group = (T, unit, key) => { const o = new Map(); for (const t of T) { if (t.x == null) continue; const k = key(t), q = o.get(k) || { r: 0, n: 0, w: 0 }; const v = MB.val(t, unit); q.r += v; q.n++; if (v > 0) q.w++; o.set(k, q); } return o; };
-  MB.byDay = (T, u) => group(T, u, (t) => dateKey(t.t1));
+  MB.byDay = (T, u, sym) => group(T, u, (t) => MB.dayKey(t.t1, t.sym || sym));
   MB.byHour = (T, u) => group(T, u, (t) => Math.floor((((ny(t.t0) % 1440) + 1440) % 1440) / 60));
   MB.byDow = (T, u) => group(T, u, (t) => new Date(ny(t.t0) * 6e4).getUTCDay());
   MB.bySession = (T, u) => group(T, u, (t) => { const h = (((ny(t.t0) % 1440) + 1440) % 1440) / 60; return h >= 18 || h < 2 ? 'Asie' : h < 8 ? 'Londres' : 'New York'; });

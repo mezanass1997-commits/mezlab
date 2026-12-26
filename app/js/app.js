@@ -62,7 +62,7 @@
     tf: () => ['Timeframe', MB.TFS.map(([k, n]) => `<button type="button" class="li" data-tf="${k}" aria-pressed="${k === S.tf}">${n}</button>`).join('')],
     ind: () => ['Affichage', [['lines', 'Courbes et signaux du code'], ['zones', 'Zones, lignes et textes du code'], ['trades', 'Trades du backtest (SL et TP)'], ['table', 'Tableau du code'], ['kz', 'Killzones ICT'], ['news', 'Heure des news (FOMC, NFP, CPI)']].map(([k, n]) => `<button type="button" class="li" role="checkbox" data-show="${k}" aria-checked="${!!(k === 'kz' || k === 'news' ? S[k] : S.show[k])}">${n}<span class="ck"></span></button>`).join('') + `<button type="button" class="li" role="checkbox" data-act="two" aria-checked="${!!S.two}">2 charts sur l’écran<span class="ck"></span></button>` + (R ? '' : '<p class="note">Lance d’abord un backtest pour voir ton code sur le chart.</p>')],
     theme: () => ['Thème du chart', `<div class="cards">${Object.entries(THEMES).map(([k, [n, t]]) => `<button type="button" class="card" data-theme="${k}" aria-pressed="${S.theme === k}">${mini(t)}${n}</button>`).join('')}</div>` + [['bg', 'Fond'], ['up', 'Bougie qui monte'], ['dn', 'Bougie qui descend']].map(([k, n]) => `<div class="f"><label for="c_${k}">${n}</label><input type="color" id="c_${k}" data-col="${k}" value="${theme()[k]}"></div>`).join('') + `<button type="button" class="li" role="checkbox" data-grid aria-checked="${!!theme().grid}">Grille<span class="ck"></span></button>`],
-    set: () => ['Réglages', `<div class="f"><label for="sAcc">Compte ($)</label><input type="text" inputmode="decimal" id="sAcc" value="${nb(S.acc)}"></div><div class="f"><label for="sRisk">Risque par trade (%)</label><input type="text" inputmode="decimal" id="sRisk" value="${String(S.risk).replace('.', ',')}"></div><div class="f"><label for="sTz">Heure du chart</label><select id="sTz">${[['America/New_York', 'New York'], ['Africa/Casablanca', 'Casablanca'], ['Europe/London', 'Londres'], ['UTC', 'UTC']].map(([k, n]) => `<option value="${k}"${k === S.tz ? ' selected' : ''}>${n}</option>`).join('')}</select></div><p class="note">Données de ${S.sym} : du ${day(info(S.sym).from)} au ${day(info(S.sym).to)}.${info(S.sym).holes.length ? ' Il manque des bougies de mars à juillet 2023.' : ''}</p>${App.cloud?.on ? App.cloud.html() : `<p class="note">${Store.online ? 'Tes codes, sessions, dessins et notes sont enregistrés en ligne : les mêmes sur le PC et le téléphone.' : 'Tes codes, sessions, dessins et notes sont enregistrés sur cet appareil.'}</p>`}${App.device?.html() || ''}<h3>Sauvegarde</h3><div class="kinds bk"><button type="button" data-act="bkSave">Tout sauvegarder</button><label class="b line file"><input id="bkFile" type="file" accept=".json,application/json">Restaurer</label></div><p class="note">Un fichier avec toutes tes stratégies, règles, notes, dessins et sessions. Il marche aussi dans la version HTML.</p>`],
+    set: () => ['Réglages', `<div class="f"><label for="sAcc">Compte ($)</label><input type="text" inputmode="decimal" id="sAcc" value="${nb(S.acc)}"></div><div class="f"><label for="sRisk">Risque par trade (%)</label><input type="text" inputmode="decimal" id="sRisk" value="${String(S.risk).replace('.', ',')}"></div><div class="f"><label for="sTz">Heure affichée</label><select id="sTz">${[['America/New_York', 'New York'], ['Africa/Casablanca', 'Maroc'], ['Europe/London', 'Londres'], ['UTC', 'UTC']].map(([k, n]) => `<option value="${k}"${k === S.tz ? ' selected' : ''}>${n}</option>`).join('')}</select></div><p class="note">Données de ${S.sym} : du ${day(info(S.sym).from)} au ${day(info(S.sym).to)}.${info(S.sym).holes.length ? ' Il manque des bougies de mars à juillet 2023.' : ''}</p>${App.cloud?.on ? App.cloud.html() : `<p class="note">${Store.online ? 'Tes codes, sessions, dessins et notes sont enregistrés en ligne : les mêmes sur le PC et le téléphone.' : 'Tes codes, sessions, dessins et notes sont enregistrés sur cet appareil.'}</p>`}${App.device?.html() || ''}<h3>Sauvegarde</h3><div class="kinds bk"><button type="button" data-act="bkSave">Tout sauvegarder</button><label class="b line file"><input id="bkFile" type="file" accept=".json,application/json">Restaurer</label></div><p class="note">Un fichier avec toutes tes stratégies, règles, notes, dessins et sessions. Il marche aussi dans la version HTML.</p>`],
     date: () => ['Aller à une date', `<div class="f"><label for="gD">Date</label><input type="date" id="gD" min="${iso(info(S.sym).from)}" max="${iso(info(S.sym).to)}" value="${iso(bars ? chart.timeAt(Math.min(bars.t.length - 1, chart.right - chart.pw / chart.bw / 2)) : info(S.sym).to)}"></div><div class="f"><label for="gT">Heure</label><input type="time" id="gT" value="09:30"></div><button type="button" class="b blue big" data-go>Aller</button><button type="button" class="b line" data-last>Dernière bougie</button>`]
   };
   const iso = (m) => new Date(m * 6e4).toISOString().slice(0, 10), day = (m) => { const [y, a, d] = iso(m).split('-'); return `${d}/${a}/${y}`; };
@@ -105,7 +105,7 @@
     $('oSym').innerHTML = Object.entries(MB.MARKETS).map(([k, m]) => `<option value="${k}"${k === draft.sym ? ' selected' : ''}>${k}, ${esc(m.n)}</option>`).join('');
     $('oTf').innerHTML = MB.TFS.map(([k, n]) => `<option value="${k}"${k === draft.tf ? ' selected' : ''}>${n}</option>`).join('');
     $('oPer').innerHTML = PER.map(([k, n]) => `<option value="${k}"${k === draft.per ? ' selected' : ''}>${n}</option>`).join('');
-    costs(); srcInfo();
+    costs(); srcInfo(); if ($('oSet') && document.activeElement?.id !== 'oRR') $('oSet').innerHTML = App.setHtml?.(draft.id, 'o') || '';
   }
   const spread = () => draft.sp ?? (hasOwnCost(draft.src) ? 0 : 'real'), trim = (x) => String(+x.toFixed(6)).replace('.', ',');
   const swapOf = (sym) => S.swap === 'est' ? 'est' : S.swap === 'fix' ? S.swf[sym] || 0 : 0;
@@ -166,7 +166,7 @@
     if (m.holes.length && from < Date.UTC(2023, 7, 1) / 6e4) r.notes.push('De mars à juillet 2023, il manque environ un quart des bougies dans les données gratuites.');
     for (const x of w) r.notes.push('Message du moteur : ' + x);
     const old = draft.cfg, ok = old && !r.strat && (r.sig.ev[old.buy] || r.sig.ev[old.sell]);
-    r.cfg = r.strat ? {} : ok ? old : MB.autoMap(r.sig); R = r; tab = 'sum';
+    const want = MB.setOf(old); r.cfg = r.strat ? MB.withSet(null, want, true) || {} : ok ? old : MB.autoMap(r.sig); if (!r.strat && !ok && r.cfg && (want.rr || want.hours)) r.cfg = MB.withSet(r.cfg, want); R = r; tab = 'sum';
     if (!r.strat && !r.cfg) { R = null; r.none = true; chart.setOverlay(r.ov); overlay.r = r; chip(); page('pine'); showErr(`Aucun signal d’achat ou de vente trouvé sur ${sym} en ${TFN[tf]}.\n\nVérifie que ton code marche sur ce marché et ce timeframe${hint(src)}.`); o.done?.(false); return; }
     await calc(true); chart.end(); if (o.stay) { o.done?.(true); return; } page('chart'); openRes(true);
   }
@@ -180,17 +180,19 @@
     for (const x of L) { const d = x.draw; if (!d) continue; for (const l of d.lines) { const k = by[l.title] ??= { title: l.title, style: l.style, w: l.w, c: l.c, pane: l.pane, seg: [] }; if (!by[l.title].in) { by[l.title].in = 1; o.lines.push(k); } if (l.c && !k.c) k.c = l.c; k.seg.push({ t: l.t, v: l.v, cs: l.cs, i0: 0 }); } for (const k of ['shapes', 'bg', 'boxes', 'labels', 'segs']) for (const q of d[k]) o[k].push(q); }
     return o;
   }
+  const lastOf = (st, q, per, rules) => ({ n: st.n, net: +st.net.toFixed(2), wr: +st.wr.toFixed(1), dd: +st.dd.toFixed(2), pf: Number.isFinite(st.pf) ? +st.pf.toFixed(2) : null, unit: st.unit, sym: q.sym, tf: q.tf, per, from: q.from, to: q.to, rules: !!rules });
+  const costFor = (c, sym) => ({ spread: c.sp ?? (hasOwnCost(c.src || '') ? 0 : 'real'), def: MB.MARKETS[sym].spread, com: c.com || 0, sym, swap: swapOf(sym) });
   async function calc(first) {
     const r = R; if (!r) return;
     const cost = { spread: spread(), def: MB.MARKETS[r.sym].spread, com: draft.com || 0, sym: r.sym, swap: swapOf(r.sym) }, RD = Store.c.rules[r.id], act = RD?.bt ? MB.activeRules(RD.L) : {}, rules = Object.keys(act).length ? act : null;
     overlay.r = r;
     r.sim = await rpc(0, { op: 'sim', sym: r.sym, tf: r.tf, from: r.from, to: r.to, years: r.years, S: r.list ? null : r.sig, cfg: { ...r.cfg, tfMin: tfMin(r.tf), rules, risk: S.risk }, cost, list: r.list });
     r.bare = rules ? await rpc(0, { op: 'sim', sym: r.sym, tf: r.tf, from: r.from, to: r.to, years: r.years, S: r.list ? null : r.sig, cfg: { ...r.cfg, tfMin: tfMin(r.tf) }, cost, list: r.list }) : null;
-    if (R !== r) return; r.rules = rules; r.ov2 = dedupe(r); r.cost = cost; const st = r.sim.stats; draft.cfg = r.strat ? null : r.cfg;
+    if (R !== r) return; r.rules = rules; r.ov2 = dedupe(r); r.cost = cost; const st = r.sim.stats; draft.cfg = r.strat ? MB.withSet(null, r.cfg, true) : r.cfg;
     if (draft.id === r.id) {
-      const last = { n: st.n, net: +st.net.toFixed(2), wr: +st.wr.toFixed(1), dd: +st.dd.toFixed(2), pf: Number.isFinite(st.pf) ? +st.pf.toFixed(2) : null, unit: st.unit, sym: r.sym, tf: r.tf, per: draft.per, from: r.from, to: r.to, rules: !!rules }, old = Store.c.codes[r.id]?.runs || [], H = r.at ? old.filter((x) => x.at !== r.at) : old;
-      r.at ||= Store.now(); last.at = r.at; keep({ last, runs: [...H, last].slice(-30) });
-      clearTimeout(calc.t); calc.t = setTimeout(() => Store.c.codes[r.id] && Store.setRun(r.id, { name: r.name, sym: r.sym, tf: r.tf, from: r.from, to: r.to, unit: st.unit }, r.sim.trades).then(() => App.runSaved?.(r.id)), 1200);
+      const last = lastOf(st, r, draft.per, rules), want = MB.setOf(r.cfg), old = Store.c.codes[r.id]?.runs || [], H = r.at ? old.filter((x) => x.at !== r.at) : old;
+      if (want.rr) last.rr = want.rr; if (want.hours) last.h = want.hours; r.at ||= Store.now(); last.at = r.at; keep({ last, runs: [...H, last].slice(-30) }); App.runSaved?.(r.id);
+      clearTimeout(calc.t); calc.t = setTimeout(() => Store.c.codes[r.id] && Store.setRun(r.id, { name: r.name, sym: r.sym, tf: r.tf, from: r.from, to: r.to, unit: st.unit, sg: r.strat ? MB.packList(r.list) : MB.compact(r.sig, r.cfg) }, r.sim.trades).then(() => App.runSaved?.(r.id)), 1200);
     }
     sel = -1; if (r.sym === S.sym) chart.setTrades(r.sim.trades); overlay(); chip(); render(); App.labFresh?.(); if (first && !st.n) toast('Aucun trade fermé sur cette période.');
   }
@@ -344,7 +346,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     else if (t.id === 'saved') { if (v) openCode(v); }
     else if (t.id === 'file') { const f = t.files[0]; if (f) f.text().then((s) => { setDraft({ id: null, src: s, name: auto(s) || f.name.replace(/\.\w+$/, ''), cfg: null, sp: null, vals: null }); showErr(); fillPine(); }); t.value = ''; }
     else if (t.id === 'sAcc') { S.acc = Math.max(1, toNum(v)) || 10000; saveSet(); render(); } else if (t.id === 'sRisk') { S.risk = Math.max(.01, toNum(v)) || 1; saveSet(); render(); }
-    else if (t.id === 'sTz') { S.tz = v; saveSet(); chart.tz = v; chart.draw(); render(); }
+    else if (t.id === 'sTz') App.setTz(v);
     else if (t.dataset.rl && R) { const rl = { ...(R.cfg.rl || {}) }, k = t.dataset.rl; if (+v) rl[k] = +v; else delete rl[k]; if (!rl.pt) delete rl.pq; const c = { ...R.cfg, rl }, on = rl.be || rl.pt || rl.trail; if (on && c.ex) { c.ex0 = c.ex; c.ex = ''; } else if (!on && c.ex0 && !c.ex) c.ex = c.ex0; if (!Object.keys(rl).length) delete c.rl; R.cfg = c; calc(); }
     else if (t.dataset.m && R) { const k = t.dataset.m; R.cfg = { ...R.cfg, [k]: k === 'slK' || k === 'tpK' ? Math.max(.0001, toNum(v)) : k === 'flip' ? !!v : v }; if (k === 'sl' && v === 'pts') R.cfg.slK = +(MB.MARKETS[R.sym].spread * 20).toPrecision(2); if (k === 'sl' && v === 'atr') R.cfg.slK = 1.5; if (k === 'tp' && v === 'pts') R.cfg.tpK = +(MB.MARKETS[R.sym].spread * 40).toPrecision(2); if (k === 'tp' && v === 'rr') R.cfg.tpK = 2; calc(); }
   });
@@ -367,13 +369,14 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
   fetch('data/index.json').then((r) => { if (!r.ok) throw 0; return r.json(); }).then((j) => { INDEX = j; heads(); App.navs?.(); return loadBars(); }).then(splashOff).catch(() => { splashOff(); chart.msg = 'Impossible de charger les données. Vérifie ta connexion et recharge la page.'; chart.draw(); });
   Store.fail = (col, e) => toast(e?.code === 'quota_exceeded' ? 'La mémoire en ligne est pleine : supprime d’anciennes stratégies.' : 'Un élément est trop grand pour être enregistré en ligne.');
   let known = new Set(), seen = false;
-  Store.on.push((col) => {
+  Store.on.push((col, id) => {
     if (col !== 'codes' && col !== '*') return;
+    if (id === '*' && !running && draft.id && Store.c.codes[draft.id]) { const c = Store.c.codes[draft.id].cfg || null; if (JSON.stringify(c) !== JSON.stringify(draft.cfg || null)) { draft.cfg = c; saveDraft(); } } // réglage changé sur un autre appareil
     const now = new Set(Object.keys(Store.c.codes)); if (draft.id && known.has(draft.id) && !now.has(draft.id)) { const id = draft.id; draft = VIDE(); saveDraft(); if (R && !R.kind && R.id === id) { R = null; overlay.r = null; chart.setTrades([]); chart.setOverlay(null); legendTrade(null); $('ptable').hidden = true; if (phone()) sheet = 0; else $('res').hidden = true; place(); render(); } chip(); } known = now; // stratégie supprimée, ici ou sur un autre appareil
     if (!draft.src && !draft.id && !R && !running && !seen) { seen = true; const k = Object.keys(Store.c.codes).sort((a, b) => (Store.c.codes[b].at || 0) - (Store.c.codes[a].at || 0))[0]; if (k) { openCode(k); if (INDEX) setSym(draft.sym, draft.tf); else { S.sym = draft.sym; S.tf = draft.tf; } chip(); } }
     if (app.dataset.page === 'pine') fillPine();
   });
-  Object.defineProperties(App, Object.getOwnPropertyDescriptors({ calc, S, $, app, esc, nb, sg, toNum, MOIS, TFN, tfMin, phone, saveSet, toast, rpc, chart, POPS, openPop, closePop, rePop, setSym, page, info, day, iso, dur, cl, theme, legend, legendTrade, heads, chip, render, openRes, overlay, loadBars, run, openCode, fillPine, showErr, isStrat, bare, gotoTrade, U, drawEq, keep, setDraft, spread, swapOf, resOn, narrow, place, peek, explain, auto, CAP, NW, halt: () => { for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); }, 
+  Object.defineProperties(App, Object.getOwnPropertyDescriptors({ lastOf, costFor, calc, S, $, app, esc, nb, sg, toNum, MOIS, TFN, tfMin, phone, saveSet, toast, rpc, chart, POPS, openPop, closePop, rePop, setSym, page, info, day, iso, dur, cl, theme, legend, legendTrade, heads, chip, render, openRes, overlay, loadBars, run, openCode, fillPine, showErr, isStrat, bare, gotoTrade, U, drawEq, keep, setDraft, spread, swapOf, resOn, narrow, place, peek, explain, auto, CAP, NW, halt: () => { for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); }, 
     get bars() { return bars; }, get R() { return R; }, set R(v) { R = v; }, get tab() { return tab; }, set tab(v) { tab = v; }, get draft() { return draft; }, set draft(v) { draft = v; saveDraft(); }, get INDEX() { return INDEX; }, set sel(v) { sel = v; }, get running() { return running; },
     needBars: async (t) => { if (bars && t < bars.t[0] + 40 * tfMin(S.tf) && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t - 60 * 1440); await loadBars(true); } } }));
   Store.init();

@@ -121,6 +121,45 @@
     }
     return { trades: out, amb, bad, skip, now, ruled, swR, swN, sp: out.length ? spS / out.length : 0 };
   };
+  // ---- RR écrit à la main : TP = v × la distance du SL ; la sortie du code suit son ancien TP, donc elle n'est plus utilisée. v = 0 remet le code
+  MB.withRR = (cfg, v, strat) => {
+    if (strat || !cfg?.tp) { const o = { ...cfg, rr: v }; if (!v) delete o.rr; return Object.keys(o).length ? o : null; } const c = { ...cfg };
+    if (v) { c.tp0 ??= c.tp; c.tpK0 ??= c.tpK; c.tp = 'rr'; c.tpK = v; c.rrw = 1; if (c.ex) { c.ex0 = c.ex; c.ex = ''; } return c; }
+    c.tp = c.tp0 ?? c.tp; c.tpK = c.tpK0 ?? c.tpK; delete c.tp0; delete c.tpK0; delete c.rrw; if (c.ex0 && !c.ex && !(c.rl?.be || c.rl?.pt || c.rl?.trail)) { c.ex = c.ex0; delete c.ex0; } return c;
+  };
+  // sessions, en minutes de New York : les mêmes que dans Analyse. Deux sessions choisies se suivent toujours : une seule plage d'heures suffit
+  MB.SES = [['a', 'Asie', 1080, 120], ['l', 'Londres', 120, 480], ['n', 'New York', 480, 1080]];
+  MB.sesHours = (K) => { const s = MB.SES.filter((x) => K.includes(x[0])); if (!s.length || s.length === 3) return null; if (s.length === 1) return [s[0][2], s[0][3]]; const [x, y] = s; return x[3] === y[2] ? [x[2], y[3]] : [y[2], x[3]]; };
+  MB.sesOf = (h) => { if (!h) return []; for (const K of ['a', 'l', 'n', 'al', 'ln', 'an']) if (String(MB.sesHours(K)) === String(h)) return [...K]; return null; }; // null = une autre plage, par exemple celle de l'optimisation
+  MB.inHours = (h, t) => { const m = (((t + MB.nyOffset(t)) % 1440) + 1440) % 1440, [a, b] = h; return a < b ? m >= a && m < b : m >= a || m < b; };
+  // réglages écrits par l'utilisateur : RR et sessions
+  MB.setOf = (c) => ({ rr: c?.rr || (c?.tp === 'rr' && (c.tp0 !== undefined || c.rrw) ? c.tpK : 0) || 0, hours: c?.hours || c?.rl?.hours || null });
+  MB.withSet = (cfg, w, strat) => {
+    if (strat || !cfg?.tp) { const o = {}; if (w.rr) o.rr = w.rr; if (w.hours) o.hours = w.hours; return Object.keys(o).length ? o : null; }
+    const c = MB.withRR(cfg, w.rr), rl = { ...c.rl }; if (w.hours) rl.hours = w.hours; else delete rl.hours; if (Object.keys(rl).length) c.rl = rl; else delete c.rl; return c;
+  };
+  // trades d'une strategy() avec les réglages de l'utilisateur
+  MB.listSet = (list, base, cfg) => { const L = cfg.hours ? list.filter((t) => MB.inHours(cfg.hours, t.t0)) : list; return cfg.rr ? MB.rrList(L, base, cfg.rr, cfg.tfMin) : L; };
+  // ne garde que les bougies qui ont un signal : de quoi refaire la simulation plus tard, sans relancer le code Pine
+  MB.compact = (S, c) => {
+    const K = [...new Set([c.buy, c.sell, c.ex, c.ex0].filter((k) => k && S.ev[k]))], I = [...new Set(K.flatMap((k) => S.ev[k].i))].sort((a, b) => a - b), at = new Map(I.map((i, q) => [i, q])), r = (x) => Number.isFinite(x) ? Math.round(x * 1e7) / 1e7 : null, pick = (a) => I.map((i) => r(a[i])), o = { t: I.map((i) => S.t[i]), price: {}, ev: {} };
+    for (const k of ['o', 'c', 'atr', 'lo', 'hi']) o[k] = pick(S[k]); for (const k of [c.slVar, c.tpVar, c.en]) if (k && S.price[k]) o.price[k] = pick(S.price[k]); for (const k of K) { const e = S.ev[k]; o.ev[k] = { kind: e.kind, side: e.side, i: e.i.map((i) => at.get(i)), d: e.d ? [...e.d] : null }; } return o;
+  };
+  // trades bruts d'une strategy(), en liste courte, et retour
+  MB.packList = (T) => ({ L: T.flatMap((t) => [t.t0, t.t1 ?? null, t.d, t.e, Number.isFinite(t.sl) ? t.sl : null, Number.isFinite(t.tp) ? t.tp : null, t.x ?? null]) });
+  MB.rawList = (L) => { const o = []; for (let i = 0; i + 6 < L.length; i += 7) o.push({ t0: L[i], t1: L[i + 1], d: L[i + 2], e: L[i + 3], sl: L[i + 4] ?? NaN, tp: L[i + 5] ?? NaN, x: L[i + 6] }); return o; };
+  // les trades d'une strategy() avec un autre RR : même entrée, même SL, nouveau TP, bougie par bougie. Un trade qui commence pendant le précédent est sauté, sauf si le code les prenait déjà ensemble
+  MB.rrList = (list, base, v, tfMin) => {
+    const T = base.t, out = []; let free = -Infinity, was = -Infinity;
+    for (const t of list.slice().sort((a, b) => a.t0 - b.t0)) {
+      const k = Math.abs(t.e - t.sl), end = t.t1 ?? Infinity; if (t.t0 >= was && (t.t0 < free || (t.t0 === free && free !== was))) continue; was = Math.max(was, end); if (!(k > 0)) { out.push(t); free = Math.max(free, end); continue; }
+      const tp = t.e + t.d * v * k, n = T.length, hit = t.x != null && (Math.abs(t.x - t.sl) < k * .15 || (Number.isFinite(t.tp) && Math.abs(t.x - t.tp) < Math.abs(t.tp - t.e) * .1)); let i = MB.find(T, t.t0), x = null, t1 = null;
+      if (i < n && Math.abs(base.o[i] - t.e) > k * .001) { const z = MB.find(T, t.t0 + tfMin); let j = i; while (j < z && !(base.l[j] <= t.e && base.h[j] >= t.e)) j++; if (j < z) i = j; } // entrée au milieu de la bougie du chart
+      for (let j = i; j < n; j++) { const s = t.d > 0 ? base.l[j] <= t.sl : base.h[j] >= t.sl, g = t.d > 0 ? base.h[j] >= tp : base.l[j] <= tp; if (s) { x = j > i && (t.d > 0 ? base.o[j] <= t.sl : base.o[j] >= t.sl) ? base.o[j] : t.sl; t1 = T[j]; break; } if (g) { x = tp; t1 = T[j]; break; } if (!hit && T[j] >= end) { x = t.x; t1 = t.t1; break; } }
+      out.push({ ...t, tp, x, t1 }); free = Math.max(free, t1 ?? Infinity);
+    }
+    return out;
+  };
   MB.filterRules = (r, A, risk) => { const done = [], out = [], ruled = { n: 0, by: {} }; for (const t of r.trades) { const D = done.filter((q) => q.t1 <= t.t0), b = MB.broken(A, t.t0, D.slice(-60), done.filter((q) => q.t1 > t.t0), risk); if (b.length) { ruled.n++; ruled.by[b[0]] = (ruled.by[b[0]] || 0) + 1; continue; } out.push(t); if (t.x != null) { done.push(t); done.sort((a, b) => a.t1 - b.t1); } } return { ...r, trades: out, ruled }; };
   // strategy() : quand le SL et le TP sont dans la même bougie du chart, les bougies plus petites disent lequel est touché en premier
   MB.finer = (list, base, tfMin) => {

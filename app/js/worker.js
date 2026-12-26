@@ -31,7 +31,7 @@ const ops = {
     return [r];
   },
   async sim({ sym, tf, from, to, years, S, cfg, cost, list }) {
-    let r = list ? MB.fromStrategy(list, cost, MB.slice(await get(sym, +tf < 5 ? '1' : '5', from, to, years), from, to), cfg.tfMin) : MB.simulate(MB.slice(await get(sym, +tf < 5 ? '1' : '5', from, to, years), from, to), S, cfg, cost);
+    const B = MB.slice(await get(sym, +tf < 5 ? '1' : '5', from, to, years), from, to); let r = list ? MB.fromStrategy(MB.listSet(list, B, cfg), cost, B, cfg.tfMin) : MB.simulate(B, S, cfg, cost);
     if (list && cfg.rules) r = MB.filterRules(r, cfg.rules, cfg.risk || 1);
     return [{ ...r, stats: MB.stats(r.trades) }];
   },
@@ -39,7 +39,7 @@ const ops = {
   async gset({ key, S }) { for (const k in SIG) delete SIG[k]; SIG[key] = S; return [true]; },
   async grid(m, say) { const base = await fine(m), S = SIG[m.key], o = []; let t = performance.now(); for (let i = 0; i < m.cfgs.length; i++) { o.push(MB.segL(MB.simulate(base, S, m.cfgs[i], m.cost).trades, m.L)); if (performance.now() - t > 200) { t = performance.now(); say({ part: i / m.cfgs.length }); await new Promise((ok) => setTimeout(ok)); if (stopId >= m.id) throw new Error('arrêté'); } } return [o]; },
   // un code relancé avec d'autres paramètres : résumé par périodes
-  async score(m) { const base = await fine(m), r = m.list ? MB.fromStrategy(m.list, m.cost, base, m.cfg.tfMin) : MB.simulate(base, m.S, m.cfg, m.cost); return [{ ...MB.segL(r.trades, m.L), sp: r.sp }]; },
+  async score(m) { const base = await fine(m), r = m.list ? MB.fromStrategy(MB.listSet(m.list, base, m.cfg), m.cost, base, m.cfg.tfMin) : MB.simulate(base, m.S, m.cfg, m.cost); return [{ ...MB.segL(r.trades, m.L), sp: r.sp }]; },
   async prop({ items, opt }, say) { let K = []; for (const m of items) K = K.concat(MB.marks(await fine(m), MB.addSwap(m.trades, m.sym, m.swap), m.cost)); K.sort((a, b) => a.t0 - b.t0); if (K.length < 20) return [{ n: K.length, rows: [] }]; return [{ n: K.length, from: K[0].t0, to: K[K.length - 1].t1, wk: K.filter((t) => t.wk != null).length, rows: MB.rankPlans(K, opt, (p) => say({ part: p })) }]; }
 };
 onmessage = async (e) => {

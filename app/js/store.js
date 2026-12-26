@@ -21,19 +21,21 @@
   const HOW = ['ouvert', 'SL', 'TP', 'BE', 'code', 'signal inverse', 'week-end', 'fermé', 'trailing'], r3 = (x, n = 1e3) => Number.isFinite(x) ? Math.round(x * n) / n : null;
   S.pack = (T) => { const o = []; for (const t of T) o.push(Math.round(t.t0), t.t1 == null ? null : Math.round(t.t1 - t.t0), t.d, r3(t.e, 1e6), r3(t.sl, 1e6), r3(t.tp, 1e6), t.x == null ? null : r3(t.x, 1e6), r3(t.r), r3(t.pc, 1e4), Math.max(0, HOW.indexOf(t.how)), r3(t.usd, 100)); return o; };
   S.unpack = (o) => { const T = []; for (let i = 0; i + 10 < o.length; i += 11) { const [t0, du, d, e, sl, tp, x, r, pc, h, usd] = o.slice(i, i + 11); T.push({ t0, t1: du == null ? null : t0 + du, d, e, sl: sl ?? NaN, tp: tp ?? NaN, x, r: r ?? NaN, pc, how: HOW[h], p: x == null ? undefined : Number.isFinite(r) && Number.isFinite(sl) ? r * Math.abs(e - sl) : (x - e) * d, usd }); } return T; };
-  S.setRun = async (id, meta, trades) => {
-    const n = Math.max(1, Math.ceil(trades.length / PART)), at = S.now(), run = { ...clone(meta), at, parts: n, t: S.pack(trades) }; await put('runs/' + id, run); await sendRun(id, run);
+  // meta.sg : les signaux du backtest, dans un document à part, pour changer le RR sans relancer le code
+  S.setRun = async (id, meta, trades, at = S.now()) => {
+    const n = Math.max(1, Math.ceil(trades.length / PART)), run = { ...clone(meta), at, parts: n, t: S.pack(trades) }; await put('runs/' + id, run); await sendRun(id, run);
   };
   async function sendRun(id, run) {
-    if (!db) return; const { _s, ...m } = run;
-    try { for (let i = run.parts - 1; i >= 0; i--) { const t = run.t.slice(i * PART * 11, (i + 1) * PART * 11); await db.doc('runs/' + (i ? id + '~' + i : id)).set(i ? { at: run.at, t } : { ...m, t }); } await put('runs/' + id, { ...run, _s: 1 }); } catch (e) { if (e?.code === 'quota_exceeded') S.fail?.('runs', e); }
+    if (!db) return; const { _s, sg, ...m } = run;
+    try { for (let i = run.parts - 1; i >= 0; i--) { const t = run.t.slice(i * PART * 11, (i + 1) * PART * 11); await db.doc('runs/' + (i ? id + '~' + i : id)).set(i ? { at: run.at, t } : { ...m, t }); } if (sg) await db.doc('runs/' + id + '~s').set({ at: run.at, sg }).catch(() => {}); await put('runs/' + id, { ...run, _s: 1 }); } catch (e) { if (e?.code === 'quota_exceeded') S.fail?.('runs', e); }
   }
   S.getRun = async (id, minAt = 0) => {
-    const loc = await tx('readonly', (s) => s.get('runs/' + id)).catch(() => null); if (loc && (!db || loc.at >= minAt - 4000)) return { ...loc, trades: S.unpack(loc.t) };
-    if (db) try { const s = await db.doc('runs/' + id).get(); if (s.exists) { const r = clone(s.data()); for (let i = 1; i < (r.parts || 1); i++) { const q = await db.doc('runs/' + id + '~' + i).get(); if (q.exists && q.data().at === r.at) r.t = r.t.concat(q.data().t); } put('runs/' + id, { ...r, _s: 1 }); return { ...r, trades: S.unpack(r.t) }; } } catch { /* hors ligne : on garde la version locale */ }
+    const loc = await tx('readonly', (s) => s.get('runs/' + id)).catch(() => null); if (loc && (!db || loc.at >= minAt)) return { ...loc, trades: S.unpack(loc.t) };
+    if (db) try { let s = await db.doc('runs/' + id).get(); for (let i = 0; i < 5 && db && S.online && (!s.exists || s.data().at < minAt); i++) { await new Promise((r) => setTimeout(r, 600)); s = await db.doc('runs/' + id).get(); } /* l'autre appareil est peut-être en train de l'envoyer */ if (s.exists) { const r = clone(s.data()); for (let i = 1; i < (r.parts || 1); i++) { const q = await db.doc('runs/' + id + '~' + i).get(); if (q.exists && q.data().at === r.at) r.t = r.t.concat(q.data().t); } put('runs/' + id, { ...r, _s: 1 }); return { ...r, trades: S.unpack(r.t) }; } } catch { /* hors ligne : on garde la version locale */ }
     return loc ? { ...loc, trades: S.unpack(loc.t) } : null;
   };
-  S.delRun = (id) => { del('runs/' + id); if (db) for (let i = 0; i < 6; i++) db.doc('runs/' + (i ? id + '~' + i : id)).delete().catch(() => {}); };
+  S.getSig = async (id, at) => { const loc = await tx('readonly', (s) => s.get('runs/' + id)).catch(() => null); if (loc?.sg && loc.at === at) return loc.sg; if (db) try { const s = await db.doc('runs/' + id + '~s').get(), v = s.exists && s.data(); if (v?.sg && v.at === at) { if (loc?.at === at) put('runs/' + id, { ...loc, sg: v.sg }); return v.sg; } } catch { /* hors ligne */ } return null; };
+  S.delRun = (id) => { del('runs/' + id); if (db) db.doc('runs/' + id + '~s').delete().catch(() => {}); if (db) for (let i = 0; i < 6; i++) db.doc('runs/' + (i ? id + '~' + i : id)).delete().catch(() => {}); };
   // ---- sauvegarde complète : tout ce qui est enregistré, dans un seul objet
   S.dump = async () => { const o = { app: 'MezLab', v: 1, at: S.now(), c: {}, runs: {} }; for (const k of COLS) { o.c[k] = {}; for (const id in S.c[k]) { const { _s, ...d } = S.c[k][id]; o.c[k][id] = d; } } for (const id in S.c.codes) { const r = S.c.codes[id].last && await S.getRun(id, S.c.codes[id].last.at || 0).catch(() => null); if (r) { const { trades, _s, ...m } = r; o.runs[id] = m; } } return o; };
   // null si ce n'est pas une sauvegarde MezLab ; sinon ce qu'elle contient et ce qui est plus récent que l'app
