@@ -2,15 +2,15 @@
 // Le code tourne à chaque nouvelle bougie avec le passé seulement, comme si on était à cette date.
 {
   const MB = self.MB, App = self.App, { S, $, POPS, esc, TFN, phone, toast, rpc, chart, info, openPop, closePop } = App, Store = MB.Store, A = App.acts, X = App.ind = { k: '', T: null, busy: false }, MAX = 3;
-  S.ind = { ids: [], z: true, l: true, t: true, b: false, ...S.ind };
-  const DAYS = { 1: 4, 3: 10, 5: 17, 15: 45, 30: 90, 60: 150, 240: 500, D: 900 }, SHOW = [['z', 'Zones et lignes'], ['l', 'Courbes (EMA, VWAP…)'], ['t', 'Textes des zones'], ['b', 'Fond coloré']];
+  S.ind = { ids: [], z: true, l: true, t: true, o: false, b: false, ...S.ind };
+  const DAYS = { 1: 4, 3: 10, 5: 17, 15: 45, 30: 90, 60: 150, 240: 500, D: 900 }, SHOW = [['z', 'Zones et lignes'], ['l', 'Courbes (EMA, VWAP…)'], ['t', 'Textes'], ['o', 'Anciens textes aussi'], ['b', 'Fond coloré']];
   const ids = () => S.ind.ids.filter((i) => Store.c.codes[i]), name = (i) => Store.c.codes[i]?.name || 'Sans nom', memo = new Map(), bad = new Map();
   const key = (i, T) => [i, Store.c.codes[i]?.src.length, JSON.stringify(Store.c.codes[i]?.vals || 0), S.sym, S.tf, T].join('|'), where = () => S.sym + S.tf;
   // heure de la dernière bougie fermée : entre deux bougies, rien ne change
   const last = () => { const t = chart.d?.t, w = App.tfMin(S.tf), T = App.replay.T; if (!t?.length) return null; return S.tf === 'D' || t[t.length - 1] + w > T ? t[t.length - 1] : t[t.length - 1] + w; };
   function put(L) { // réunit les dessins et les montre
     if (!L?.length) { X.T = null; chart.setOverlay(null); return; } const o = { lines: [], shapes: [], bg: [], h: [], boxes: [], labels: [], segs: [], table: null, live: true }, v = S.ind;
-    for (const d of L) { if (v.l) { for (const l of d.lines) o.lines.push({ title: l.title, style: l.style, w: l.w, c: l.c, pane: l.pane, seg: [{ t: l.t, v: l.v, cs: l.cs, i0: 0 }] }); o.h.push(...d.h); o.shapes.push(...d.shapes); } if (v.z) { o.boxes.push(...d.boxes.map((b) => v.t ? b : [...b.slice(0, 7), '', b[8]])); o.segs.push(...d.segs); } if (v.t) o.labels.push(...d.labels); if (v.b) o.bg.push(...d.bg); }
+    for (const d of L) { if (v.l) { for (const l of d.lines) o.lines.push({ title: l.title, style: l.style, w: l.w, c: l.c, pane: l.pane, seg: [{ t: l.t, v: l.v, cs: l.cs, i0: 0 }] }); o.h.push(...d.h); o.shapes.push(...d.shapes); } if (v.z) { o.boxes.push(...d.boxes.map((b) => v.t ? b : [...b.slice(0, 7), '', b[8]])); o.segs.push(...d.segs); } if (v.t) o.labels.push(...(v.o ? d.labels : MB.lastTexts(d.labels, d.boxes))); if (v.b) o.bg.push(...d.bg); }
     chart.show = { lines: true, zones: true, trades: true }; chart.setOverlay(o);
   }
   const have = (T) => ids().filter((i) => memo.has(key(i, T))).map((i) => memo.get(key(i, T)));

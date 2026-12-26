@@ -102,6 +102,10 @@ const load = async (f) => MB.decode(JSON.parse(fs.readFileSync(D + f)));
       labels: [lb(t[2], 100, 'BUY 100\nSL 98\nTP 104'), lb(t[3], 104, '+2R'), lb(t[2], 98, '98.00'), lb(t[0], 97, 'PDL'), lb(t[4], 99, 'LYOUM UP TREND'), lb(t[1], 94, 'Demand zone')] };
     const r = MB.zonesOnly(D, null, B); assert.deepEqual(r.boxes.map((b) => [b[1], b[3]]), [[110, 108], [96, 94], [130, 120], [120, 110]]); assert.deepEqual(r.segs.map((s) => s[1]), [97]); assert.deepEqual(r.labels.map((l) => l[2]), ['PDL', 'LYOUM UP TREND', 'Demand zone']); assert.deepEqual(r.lines.map((l) => l.title), ['EMA 50', 'Zone SL liquidity']); assert.deepEqual(r.shapes.map((s) => s[6]), ['Swing High']); assert.equal(r.table, null);
   });
+  await T('indicateur : un texte d’état répété ne garde que le dernier', () => {
+    const l = (t, y, s) => [t, y, s, '', '', '', ''], bx = [10, 110, 50, 100], L = [l(1, null, 'LYOUM BLA TREND'), l(3, null, 'DABA UP TREND'), l(5, null, 'LYOUM DOWN TREND'), l(7, null, 'DABA BLA TREND'), l(50, 105, 'R1  100 - 110  (7x)'), l(4, 90, 'BOS'), l(6, 95, 'BOS'), l(2, 80, 'Demand zone'), l(3, 70, 'Demand zone'), l(10, 105, 'Prix clef ici'), l(10, 104, 'Prix clef ici')];
+    assert.deepEqual(MB.lastTexts(L, [bx]).map((x) => x[2]), ['DABA BLA TREND', 'R1  100 - 110  (7x)', 'BOS', 'BOS', 'Demand zone', 'Demand zone', 'Prix clef ici', 'Prix clef ici']); const one = [l(1, null, 'LYOUM BLA TREND'), l(5, 1, 'PDH')]; assert.equal(MB.lastTexts(one).length, 2); assert.equal(MB.lastTexts([]).length, 0);
+  });
   // ---- ensemble de stratégies : t0 = mercredi 10:00 New York
   await T('ensemble : deux trades en même temps, max par jour, SL de suite, perte du jour, période commune', () => {
     const q = (r, a, b, how = r < 0 ? 'SL' : 'TP') => ({ ...tr(r, a, b), how }), P = { from: t0 - 1000, to: t0 + 9000 }, go = (A, B, o, w = 1, risk = 1) => { const C = MB.mixList([{ ...P, sym: 'XAUUSD', tf: '15', name: 'Or', w, trades: A }, { ...P, sym: 'US100', tf: '5', name: 'US', trades: B }]); return MB.mixRun(C.list, o, risk); }, at0 = (x) => x.trades.map((t) => t.t0 - t0);

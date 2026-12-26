@@ -254,11 +254,13 @@
       } else {
         for (const [t1, p1, t2, p2_, col, w, st] of ov.segs) { if (cut != null && Math.max(t1, t2) >= cut) continue; const x1 = this.X(this.indexOf(t1)), x2 = this.X(this.indexOf(t2)); if (!vis(Math.min(x1, x2), Math.max(x1, x2)) || !col) continue; c.strokeStyle = lum(this.theme.bg) < 140 && col.toLowerCase().startsWith('#131722') ? '#b4bccb' : col; c.lineWidth = Math.min(4, w || 1); c.setLineDash(/dash|dsh/.test(st) ? [6, 4] : /dot/.test(st) ? [2, 3] : []); c.beginPath(); c.moveTo(x1, this.Y(p1)); c.lineTo(x2, this.Y(p2_)); c.stroke(); } c.setLineDash([]);
         if (this.bw < 1.6) return;
-        for (const [t, p, text, col, tc, st, yl] of ov.labels) {
+        const seen = []; // pendant le backtest manuel, jamais deux textes l'un sur l'autre : le plus récent gagne
+        for (const [t, p, text, col, tc, st, yl] of ov.live ? ov.labels.slice().sort((q, r) => r[0] - q[0]) : ov.labels) {
           if (cut != null && t >= cut) continue; const i = this.indexOf(t), x = this.X(i); if (x < -80 || x > this.pw + 80) continue; const q = Math.max(0, Math.min(this.d.t.length - 1, Math.round(i)));
           const L = String(text).split('\n').slice(0, 6), y = /above|ab$/.test(yl) ? this.Y(this.d.h[q]) - 6 : /below|bl$/.test(yl) ? this.Y(this.d.l[q]) + 6 : this.Y(p), s = String(st || ''); if (y < -60 || y > H + 60) continue;
           c.font = '11px Inter, system-ui, sans-serif'; const w = Math.max(...L.map((z) => c.measureText(z).width)) + 10, h = L.length * 13 + 6, none = /none|text_outline/.test(s) || !text;
           let bx = x - w / 2, by = y - h - 5; if (/label_up|lup/.test(s)) by = y + 5; else if (/label_left/.test(s)) { bx = x + 5; by = y - h / 2; } else if (/label_right/.test(s)) { bx = x - w - 5; by = y - h / 2; } else if (/center|lcr/.test(s) || none) by = y - h / 2;
+          if (ov.live && text) { if (seen.some((r) => bx < r[2] + 2 && bx + w > r[0] - 2 && by < r[3] + 1 && by + h > r[1] - 1)) continue; seen.push([bx, by, bx + w, by + h]); }
           const alpha = col && col.length === 9 ? parseInt(col.slice(7), 16) : 255; if (!none && col && alpha > 8) { c.fillStyle = col; c.beginPath(); c.roundRect(bx, by, w, h, 3); c.fill(); }
           c.fillStyle = (none || alpha <= 8) && lum(this.theme.bg) < 140 && /^#(131722|000000)/i.test(tc || '#000000') ? '#b4bccb' : tc || '#fff'; c.textAlign = 'center'; L.forEach((z, k) => c.fillText(z, bx + w / 2, by + 10 + k * 13));
         }

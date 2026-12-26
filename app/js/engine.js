@@ -186,6 +186,13 @@
     return { ...D, table: null, boxes: Q.filter((b, i) => !drop.has(i) && !hit(b[0], b[1], b[3]) && !isTrade(b[7] || '')), segs: D.segs.filter((l) => !(eq(l[1], l[3]) && hit(Math.min(l[0], l[2]), l[1]))), labels: D.labels.filter((l) => !isTrade(l[2]) && !(/^[\d\s.,]+$/.test(l[2]) && hit(l[0], l[1]))), lines: D.lines.filter((l) => !isTrade(l.title)), shapes: D.shapes.filter((s) => /circle|cross|diamond|square|flag/i.test(s[2]) && !isTrade(`${s[4]} ${s[6]}`)) };
   };
 
+  // textes d'état qui se répètent (« LYOUM BLA TREND », « DABA UP TREND »…) : seul le dernier dit où on en est. Les noms de zones et les textes courts (BOS, PDH…) restent
+  MB.lastTexts = (L, boxes = []) => {
+    const first = (s) => s.trim().split(/\s+/)[0].toLowerCase(), n = {}, free = L.filter((l) => { const s = l[2].trim(); if (s.length < 8 || !/\S\s+\S/.test(s) || ZONE.test(s)) return false; return !boxes.some((b) => num(l[1]) && l[1] <= b[1] && l[1] >= b[3] && (Math.abs(l[0] - b[0]) < 1 || Math.abs(l[0] - b[2]) < 1)); });
+    for (const l of free) { const k = first(l[2]); n[k] = (n[k] || 0) + 1; } const rep = new Set(free.filter((l) => n[first(l[2])] > 1)); if (!rep.size) return L; for (const l of free) if (/[a-zà-ÿ]/i.test(l[2]) && [...rep].some((r) => r[2].trim().split(/\s+/).slice(-1)[0] === l[2].trim().split(/\s+/).slice(-1)[0])) rep.add(l); // même famille : « LYOUM … TREND » et « DABA … TREND »
+    const last = [...rep].reduce((a, l) => l[0] >= a[0] ? l : a); return L.filter((l) => l === last || !rep.has(l));
+  };
+
   const num = (v) => typeof v === 'number' && Number.isFinite(v);
   function drawings(ctx, T, i0, n) {
     const D = { from: T[i0], lines: [], shapes: [], bg: [], h: [], boxes: [], labels: [], segs: [], table: null }, val = (x) => typeof x === 'object' && x && 'value' in x ? x.value : x;
