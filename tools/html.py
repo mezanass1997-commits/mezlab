@@ -37,6 +37,7 @@ def page(files, full, fonts):
     s = rep(s, '<link rel="stylesheet" href="style.css">', '<style>' + face + '\n' + css + '</style>')
     s = rep(s, 'href="icon.svg"', 'href="data:image/svg+xml;base64,' + b64(rd('icon.svg').encode()) + '"')
     def js(m):
+        if m[1] in ('js/cloud.js', 'js/device.js'): return ''  # ni compte, ni Firebase, ni APK dans la version fichier
         c = rd(m[1])
         if m[1] == 'js/app.js':
             c = rep(c, "fetch('data/index.json').then((r) => { if (!r.ok) throw 0; return r.json(); })", 'Promise.resolve(' + json.dumps(idx, ensure_ascii=False, separators=(',', ':')) + ')')
@@ -44,6 +45,7 @@ def page(files, full, fonts):
         assert '<!--' not in c, m[1]
         return '<script>\n' + re.sub(r'</(script)', r'<\\/\1', c, flags=re.I) + '\n</script>'
     s = re.sub(r'<script src="([^"]+)"></script>', js, s); assert '<script src' not in s
+    assert 'firebase' not in s.lower() and 'AIza' not in s
     i = s.index('<script>'); s = s[:i] + '<script type="text/plain" id="worker">' + worker() + '</script>\n<script>\n' + MAIN_HEAD + '</script>\n' + s[i:]
     data = ''.join(f'<script type="text/plain" id="f:{n}">{t}</script>\n' for n, t in files)
     lic = rd('vendor/pinets-LICENSE.txt').replace('--', '- -')
