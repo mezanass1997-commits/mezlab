@@ -190,7 +190,7 @@
     if (draft.id === r.id) {
       const last = { n: st.n, net: +st.net.toFixed(2), wr: +st.wr.toFixed(1), dd: +st.dd.toFixed(2), pf: Number.isFinite(st.pf) ? +st.pf.toFixed(2) : null, unit: st.unit, sym: r.sym, tf: r.tf, per: draft.per, from: r.from, to: r.to, rules: !!rules }, old = Store.c.codes[r.id]?.runs || [], H = r.at ? old.filter((x) => x.at !== r.at) : old;
       r.at ||= Store.now(); last.at = r.at; keep({ last, runs: [...H, last].slice(-30) });
-      clearTimeout(calc.t); calc.t = setTimeout(() => Store.setRun(r.id, { name: r.name, sym: r.sym, tf: r.tf, from: r.from, to: r.to, unit: st.unit }, r.sim.trades).then(() => App.runSaved?.(r.id)), 1200);
+      clearTimeout(calc.t); calc.t = setTimeout(() => Store.c.codes[r.id] && Store.setRun(r.id, { name: r.name, sym: r.sym, tf: r.tf, from: r.from, to: r.to, unit: st.unit }, r.sim.trades).then(() => App.runSaved?.(r.id)), 1200);
     }
     sel = -1; if (r.sym === S.sym) chart.setTrades(r.sim.trades); overlay(); chip(); render(); App.labFresh?.(); if (first && !st.n) toast('Aucun trade fermé sur cette période.');
   }
@@ -334,7 +334,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     else if (q('#run2')) run();
     else if (q('#stop')) { if (running) { running.stop = true; for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); } }
     else if (q('#newB')) { draft = VIDE(); saveDraft(); showErr(); fillPine(); $('src').focus(); }
-    else if ((x = q('#delB'))) { if (!x.dataset.ok) { x.dataset.ok = '1'; x.classList.add('on'); toast('Touche encore la corbeille pour supprimer « ' + draft.name + ' ».'); setTimeout(() => { delete x.dataset.ok; x.classList.remove('on'); }, 4000); return; } delete x.dataset.ok; x.classList.remove('on'); const id = draft.id; Store.del('codes', id); Store.delRun(id); for (const k of ['rules', 'notes']) if (Store.c[k][id]) Store.del(k, id); draft = { ...draft, id: null, name: '', src: '', cfg: null }; saveDraft(); fillPine(); }
+    else if (q('#delB')) App.askDel(draft.id);
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (pop) closePop(); else if (App.escape?.()) { /* outil annulé */ } else if (app.dataset.page !== 'chart' && !phone()) page('chart'); } else App.key?.(e); if (e.key === 'Enter' && e.target.matches?.('tr[data-i]')) gotoTrade(+e.target.dataset.i); });
   document.addEventListener('change', (e) => {
