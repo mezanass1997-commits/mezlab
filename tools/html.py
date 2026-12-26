@@ -26,7 +26,7 @@ def worker():
     w = rd('js/worker.js'); names = re.search(r"^importScripts\((.*)\);$", w, re.M); w = w.replace(names[0], '')
     w = rep(w, ", base = new URL('../data/', self.location.href).href", '')
     w = rep(w, "const r = await fetch(base + name); if (!r.ok) throw new Error('données introuvables : ' + name);\n  return MB.decode(await r.json());", 'return MB.decode(await self.__file(name));')
-    w = rep(w, "importScripts('../vendor/pinets.min.browser.js'); ", '')
+    w = w.replace("importScripts('../vendor/pinets.min.browser.js'); ", ''); assert 'pinets.min' not in w
     return b64('\n;\n'.join([WORKER_HEAD] + [rd('js/' + n) for n in re.findall(r"'([^']+)'", names[1])] + [rd('vendor/pinets.min.browser.js'), w]).encode())
 
 def page(files, full, fonts):

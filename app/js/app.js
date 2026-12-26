@@ -47,7 +47,7 @@
   function legendTrade(t, u0) {
     $('tinfo').hidden = !t;
     if (t) { const u = u0 || R?.sim?.stats.unit || 'R', r = u === 'R' ? t.r : t.pc; $('tinfo').innerHTML = `<span><b>${t.d > 0 ? 'Achat' : 'Vente'}</b> ${chart.when(t.t0)}, entrée <b>${chart.fmt(t.e)}</b>${Number.isFinite(t.sl) ? ', SL <b>' + chart.fmt(t.sl) + '</b>' : ''}${Number.isFinite(t.tp) ? ', TP <b>' + chart.fmt(t.tp) + '</b>' : ''}${t.x != null ? `, ${esc(t.how)} <b class="${r > 0 ? 'pos' : 'neg'}">${sg(r, 2, u === 'R' ? 'R' : ' %')}</b>` : ', encore ouvert'}</span>`; }
-    if (bars) legend(bars.t.length - 1, bars);
+    const d = App.replay?.on ? chart.d : bars; if (d) legend(d.t.length - 1, d); // pendant le replay, jamais la dernière bougie des données
   }
   const theme = () => S.theme === 'perso' && S.colors ? S.colors : (THEMES[S.theme] || THEMES.ict)[1];
   function applyTheme() {
@@ -203,7 +203,7 @@
     return { ...r.ov, boxes: r.ov.boxes.filter((b) => !near(b[0]).some((t) => { const k = Math.abs(t.e - t.sl) || 1, hi = Math.max(b[1], b[3]), lo = Math.min(b[1], b[3]); return [t.sl, t.tp].some((p) => Number.isFinite(p) && eq(hi, Math.max(p, t.e), k) && eq(lo, Math.min(p, t.e), k)); })), labels: r.ov.labels.filter((l) => !(/\b(SL|TP)\b|BUY|SELL/i.test(l[2]) && near(l[0]).length) && !(/^\s*((SL|TP)\s*)?[+\-−]?[\d.,]+\s*R\s*$/i.test(l[2]) && end(l[0]))) };
   }
   function overlay() {
-    if (R?.kind === 'replay') { chart.show = { lines: S.show.lines, zones: S.show.zones, trades: true }; chart.tz = S.tz; $('ptable').hidden = true; if (overlay.r && overlay.r.sym === S.sym && overlay.r.tf === S.tf) chart.setOverlay(overlay.r.ov2 || overlay.r.ov); else chart.setOverlay(null); return; }
+    if (R?.kind === 'replay') { chart.show = { lines: S.show.lines, zones: S.show.zones, trades: true }; chart.tz = S.tz; $('ptable').hidden = true; if (App.ind) App.ind.apply(); else chart.setOverlay(null); return; }
     const r = R || overlay.r, on = r && r.sym === S.sym && r.tf === S.tf; chart.show = { lines: S.show.lines, zones: S.show.zones, trades: S.show.trades }; chart.tz = S.tz;
     if (on) chart.setOverlay(S.show.trades && r.ov2 || r.ov); if (R && R.sym === S.sym && chart.trades !== R.sim?.trades) chart.setTrades(R.sim?.trades || []); chart.draw();
     const T = on && S.show.table && r.ov.table?.[0], el = $('ptable'); el.hidden = !T; if (!T) return;

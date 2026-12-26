@@ -44,6 +44,7 @@
     <div id="dsel" hidden></div>
     <button type="button" class="b line ic" id="unfull" data-act="full" aria-label="Quitter le plein écran" hidden><i class="i x"></i></button>
     <div id="legend" aria-live="off"></div>
+    <button type="button" id="indN" data-act="inOpen" title="Mes indicateurs" hidden></button>
     <div id="tp" role="group" aria-label="Ordre direct"><button type="button" class="red" data-act="quick" data-d="-1"><small>SELL</small><b id="tpS"></b></button><button type="button" class="buy" data-act="quick" data-d="1"><small>BUY</small><b id="tpB"></b></button><button type="button" id="tpC" data-act="closeAll" hidden><small>FERMER</small><b id="tpR"></b></button></div>
     <div id="tinfo" hidden></div>
     <div id="ptable" hidden></div>
@@ -95,7 +96,7 @@
     <div class="sg">
       <aside class="sl pc"><div id="sL"></div></aside>
       <div class="sm">
-        <div class="sh"><select id="sSel" class="tel" aria-label="Stratégie"></select><h2 id="sN" class="pc"></h2><span class="note pc" id="sD"></span><nav id="sT" aria-label="Vues"></nav><button type="button" class="b ic line pc" id="sSh" data-act="sShare" title="Image à partager" aria-label="Créer une image à partager"><i class="i shr"></i></button><button type="button" class="b line del" id="sX" data-act="sDel"><i class="i bin"></i>Supprimer</button></div>
+        <div class="sh"><select id="sSel" class="tel" aria-label="Stratégie"></select><h2 id="sN" class="pc"></h2><span class="note pc" id="sD"></span><nav id="sT" aria-label="Vues"></nav><button type="button" class="b ic line pc" id="sSh" data-act="sShare" title="Image à partager" aria-label="Créer une image à partager"><i class="i shr"></i></button><button type="button" class="b blue" id="sR" data-act="sBack" hidden></button><button type="button" class="b line del" id="sX" data-act="sDel"><i class="i bin"></i>Supprimer</button></div>
         <div id="sF" hidden></div>
         <div id="sB"></div>
       </div>
@@ -165,6 +166,7 @@
 <script src="js/replay.js"></script>
 <script src="js/tools.js"></script>
 <script src="js/pages.js"></script>
+<script src="js/ind.js"></script>
 <script src="js/labo.js"></script>
 <script src="js/mix.js"></script>
 <script src="js/rr.js"></script>

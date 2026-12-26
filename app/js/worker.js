@@ -30,6 +30,16 @@ const ops = {
     const r = await MB.runPine(engine, code, { sym, tf, get: g, warm: p.warm, from: p.from, end: p.end, to: p.to, now: end, draw, step: (i) => { if (stopId >= id) throw new Error('arrêté'); if (performance.now() - t0 > 150) { t0 = performance.now(); say({ part: i / total }); return new Promise((ok) => setTimeout(ok)); } } });
     return [r];
   },
+  // un indicateur pendant le replay : le code ne reçoit que ce qui existe à la minute T. La bougie en cours des grands timeframes est refaite avec le passé seulement
+  async ind({ code, sym, tf, years, T, warm }) {
+    if (!engine) { importScripts('../vendor/pinets.min.browser.js'); engine = PineTSLib.PineTS; }
+    const low = +tf < 5 ? '1' : '5', g = async (s, k) => {
+      const y = k === '1' || k === '3' ? years : years, q = await get(s, k, warm - 1440, T, y), n = MB.find(q.t, T); if (!n) return MB.slice(q, 0, 0); const i = n - 1, end = /^\d+$/.test(k) ? q.t[i] + +k : q.t[i + 1] ?? Infinity; if (end <= T) return MB.slice(q, q.t[0], T); if (s === sym && k === tf) return MB.slice(q, q.t[0], q.t[i]);
+      const F = await get(s, low, warm - 1440, T, y), a = MB.find(F.t, q.t[i]), z = MB.find(F.t, T), o = { ...MB.slice(q, q.t[0], T) }; if (z <= a) return MB.slice(q, q.t[0], q.t[i]); for (const x of ['h', 'l', 'c', 'v']) if (o[x]) o[x] = Float64Array.from(o[x]);
+      let h = -Infinity, l = Infinity, v = 0; for (let j = a; j < z; j++) { h = Math.max(h, F.h[j]); l = Math.min(l, F.l[j]); v += F.v?.[j] || 0; } const e = o.t.length - 1; o.h[e] = h; o.l[e] = l; o.c[e] = F.c[z - 1]; if (o.v) o.v[e] = v; return o;
+    };
+    const B = MB.slice(await g(sym, tf), warm, T), r = await MB.runPine(engine, code, { sym, tf, get: g, warm, from: B.t[0], end: T, to: T, now: T, draw: true }); return [{ d: MB.zonesOnly(r.draw, r.sig, B), n: B.t.length }];
+  },
   async sim({ sym, tf, from, to, years, S, cfg, cost, list }) {
     const B = MB.slice(await get(sym, +tf < 5 ? '1' : '5', from, to, years), from, to); let r = list ? MB.fromStrategy(MB.listSet(list, B, cfg), cost, B, cfg.tfMin) : MB.simulate(B, S, cfg, cost);
     if (list && cfg.rules) r = MB.filterRules(r, cfg.rules, cfg.risk || 1);

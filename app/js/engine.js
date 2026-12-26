@@ -173,6 +173,19 @@
     return out;
   };
 
+  // ---- seulement les zones : on enlève les signaux, l'entrée, le SL et le TP dessinés par le code. B = bougies du chart, S = signaux trouvés
+  const TRADE = /(^|[^a-zà-ÿ])(buy|sell|long|short|achat|vente|entr(y|[ée]e)|sl\d?|tp\d?|stop( ?loss)?|take ?profit|target|objectif|signal|lots?|risk|risque|rr|win|loss|gagn[ée]?|perdu)([^a-zà-ÿ]|$)|▲|▼|[+\-−]\s?\d+([.,]\d+)?\s?R\b/i, ZONE = /side|liquid|zone|block|demand|supply|support|r[ée]sist|fvg|imbalance|gap|range|swing|high|low|session/i, isTrade = (s) => TRADE.test(s) && !ZONE.test(s);
+  MB.zonesOnly = (D, S, B) => {
+    const w = (B.step || 5) * 1.5, eq = (a, b) => Math.abs(a - b) <= Math.abs(b) * 2e-6, lv = [], drop = new Set(), at = (t) => { const i = Math.max(0, Math.min(B.t.length - 1, MB.find(B.t, t + 1) - 1)); return [B.l[i], B.h[i]]; };
+    // deux boîtes collées qui partent d'une bougie, avec leur bord commun dans cette bougie : c'est un trade (entrée au milieu, TP d'un côté, SL de l'autre)
+    const Q = D.boxes, by = new Map(); Q.forEach((b, i) => { const k = Math.round(b[0]); by.set(k, [...(by.get(k) || []), i]); });
+    for (const [t, I] of by) for (const i of I) for (const j of I) if (i !== j && eq(Q[i][3], Q[j][1])) { const e = Q[i][3], [l, h] = at(t), m = (h - l) * .6; if (e >= l - m && e <= h + m) { drop.add(i).add(j); lv.push([t, e, Q[i][1], Q[j][3]]); } }
+    // et les prix que le code donne lui-même à chaque signal
+    const c = S && MB.autoMap(S); if (c) for (const { i } of MB.events(S, c.buy, c.sell)) { const p = (k) => S.price[k]?.[i], L = [p(c.en) ?? S.c[i], c.sl === 'code' ? p(c.slVar) : NaN, c.tp === 'code' ? p(c.tpVar) : NaN].filter(num); if (L.length > 1) lv.push([S.t[i], ...L]); }
+    const hit = (t, ...P) => lv.some(([q, ...L]) => t >= q - w && t <= q + 2 * w && P.every((x) => L.some((y) => eq(x, y))));
+    return { ...D, table: null, boxes: Q.filter((b, i) => !drop.has(i) && !hit(b[0], b[1], b[3]) && !isTrade(b[7] || '')), segs: D.segs.filter((l) => !(eq(l[1], l[3]) && hit(Math.min(l[0], l[2]), l[1]))), labels: D.labels.filter((l) => !isTrade(l[2]) && !(/^[\d\s.,]+$/.test(l[2]) && hit(l[0], l[1]))), lines: D.lines.filter((l) => !isTrade(l.title)), shapes: D.shapes.filter((s) => /circle|cross|diamond|square|flag/i.test(s[2]) && !isTrade(`${s[4]} ${s[6]}`)) };
+  };
+
   const num = (v) => typeof v === 'number' && Number.isFinite(v);
   function drawings(ctx, T, i0, n) {
     const D = { from: T[i0], lines: [], shapes: [], bg: [], h: [], boxes: [], labels: [], segs: [], table: null }, val = (x) => typeof x === 'object' && x && 'value' in x ? x.value : x;
@@ -184,7 +197,7 @@
       if (s === 'hline') { const v = p.data[p.data.length - 1].value; if (num(v)) D.h.push({ v, c: o.color, pane }); continue; }
       if (s === 'background' || s === 'bgcolor') { for (let i = Math.max(0, i0 - off); i < p.data.length; i++) { const c = p.data[i].value ?? p.data[i].options?.color; if (c && typeof c === 'string') D.bg.push([T[i + off], c]); } continue; }
       if (s === 'barcolor') continue;
-      if (s === 'shape' || s === 'char') { for (let i = Math.max(0, i0 - off); i < p.data.length; i++) { const d = p.data[i]; if (d.value == null || d.value === false || Number.isNaN(d.value) || d.value === 0) continue; const q = { ...o, ...d.options }; D.shapes.push([T[i + off], q.location || 'AboveBar', q.shape || 'char', q.color, q.text || q.char || '', num(d.value) ? d.value : null]); } continue; }
+      if (s === 'shape' || s === 'char') { for (let i = Math.max(0, i0 - off); i < p.data.length; i++) { const d = p.data[i]; if (d.value == null || d.value === false || Number.isNaN(d.value) || d.value === 0) continue; const q = { ...o, ...d.options }; D.shapes.push([T[i + off], q.location || 'AboveBar', q.shape || 'char', q.color, q.text || q.char || '', num(d.value) ? d.value : null, p.title || k]); } continue; }
       const v = [], c = []; let any = false;
       for (let i = Math.max(0, i0 - off); i < p.data.length; i++) { const d = p.data[i], ok = num(d.value); v.push(ok ? d.value : null); any ||= ok; c.push(d.options?.color ?? o.color); }
       if (any) { const one = c.every((x) => x === c[0]); D.lines.push({ title: p.title || k, style: s, w: o.linewidth || 1, c: one ? c[0] : null, cs: one ? null : c, v, t: T[i0], pane }); }

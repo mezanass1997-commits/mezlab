@@ -175,11 +175,11 @@
   // résumé par périodes, pour l'optimisation : cuts = [début, coupure, ..., fin]
   MB.segs = (trades, cuts) => { const o = [], T = trades.filter((t) => t.x != null); let h = 0; for (const t of T) h = (h * 31 + t.t0 + Math.round((t.r || t.pc || 0) * 1000)) % 1e9; for (let i = 0; i + 1 < cuts.length; i++) { const s = MB.stats(T.filter((t) => t.t0 >= cuts[i] && t.t0 < cuts[i + 1])); o.push({ n: s.n, net: s.net, dd: s.dd, pf: s.pf, wr: s.wr, ls: s.ls, unit: s.unit }); } return { s: o, h }; };
   // ---- statistiques
-  MB.stats = (trades) => {
+  MB.stats = (trades, asIs) => { // asIs : garder l'ordre donné, par exemple l'ordre où l'utilisateur a fait ses trades
     const T = trades.filter((t) => t.x != null), withR = T.filter((t) => Number.isFinite(t.r)).length, unit = T.length && withR >= T.length * .95 ? 'R' : '%', v = (t) => unit === 'R' ? (Number.isFinite(t.r) ? t.r : 0) : t.pc;
     const s = { unit, n: T.length, open: trades.length - T.length, net: 0, w: 0, l: 0, gw: 0, gl: 0, dd: 0, ws: 0, ls: 0, best: 0, worst: 0, dw: 0, dl: 0, eq: [], months: {}, nl: 0, ns: 0, rl: 0, rs: 0, be: 0 };
     let pk = 0, a = 0, b = 0, runW = 0, runL = 0, nW = 0, nL = 0;
-    for (const t of T.slice().sort((x, y) => x.t1 - y.t1)) {
+    for (const t of asIs ? T : T.slice().sort((x, y) => x.t1 - y.t1)) {
       const r = v(t); s.net += r; pk = Math.max(pk, s.net); s.dd = Math.max(s.dd, pk - s.net); s.eq.push([t.t1, s.net]);
       if (t.how === 'BE' && Math.abs(r) < .05) s.be++; // sortie à l'entrée : ni gain ni perte
       else if (r > 0) { s.w++; s.gw += r; s.dw += t.t1 - t.t0; if (!a) nW++; a++; b = 0; runW = a; } else { s.l++; s.gl -= r; s.dl += t.t1 - t.t0; if (!b) nL++; b++; a = 0; runL = b; }
