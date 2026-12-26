@@ -74,6 +74,24 @@
     days.sort((a, b) => a - b); const n = ok + ko;
     return { starts: n + open, pass: n ? ok / n * 100 : NaN, open, days: days.length ? days[days.length >> 1] : NaN, why };
   };
+  // ---- ensemble : les trades de plusieurs stratégies dans un seul compte, dans l'ordre des entrées, sur la période commune
+  // w = risque de la stratégie par rapport au risque de l'app ; r0 garde le résultat d'origine
+  MB.mixList = (items) => {
+    const from = Math.max(...items.map((m) => m.from)), to = Math.min(...items.map((m) => m.to)), list = [];
+    items.forEach((m, k) => { for (const t of m.trades) if (t.x != null && Number.isFinite(t.r) && t.t0 >= from && t.t0 < to) list.push({ ...t, k, sym: m.sym, tf: m.tf, nm: m.name, r0: t.r, r: t.r * (m.w ?? 1) }); });
+    return { from, to, list: list.sort((a, b) => a.t0 - b.t0 || a.k - b.k) };
+  };
+  // o.tr : max de trades par jour ; o.sl : arrêt après N pertes de suite dans la journée ; o.loss : perte max du jour en %. Au moment d'une entrée, seuls les trades déjà fermés comptent
+  MB.mixRun = (list, o, risk = 1) => {
+    const trades = [], skip = [], why = { tr: 0, sl: 0, loss: 0 }; let open = [], cd = null, run = 0, sum = 0, stop = '', ed = null, n = 0, both = 0; const turn = (d) => { if (d !== cd) { cd = d; run = 0; sum = 0; stop = ''; } };
+    for (const t of list) {
+      const d = MB.tradeDay(t.t0), done = open.filter((q) => q.t1 <= t.t0).sort((a, b) => a.t1 - b.t1); if (done.length) open = open.filter((q) => q.t1 > t.t0);
+      for (const q of done) { turn(MB.tradeDay(q.t1)); sum += q.r; if (!(q.how === 'BE' && Math.abs(q.r0 ?? q.r) < .05)) run = q.r < 0 ? run + 1 : 0; if (!stop && o.sl && run >= o.sl) stop = 'sl'; if (!stop && o.loss && -sum * risk >= o.loss - 1e-9) stop = 'loss'; }
+      turn(d); if (d !== ed) { ed = d; n = 0; } const no = stop || (o.tr && n >= o.tr ? 'tr' : ''); if (no) { why[no]++; skip.push(t); continue; }
+      if (open.some((q) => q.k !== t.k)) both++; n++; trades.push(t); open.push(t);
+    }
+    return { trades, skip, why, both };
+  };
   // ---- ancien / récent : la même stratégie sur deux parties de la période
   MB.split = (T, cut) => [T.filter((t) => t.t0 < cut), T.filter((t) => t.t0 >= cut)].map((x) => MB.stats(x));
   MB.combine = (A, B) => MB.stats([...A, ...B].filter((t) => t.x != null).sort((a, b) => a.t1 - b.t1));

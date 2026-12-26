@@ -79,6 +79,20 @@ const load = async (f) => MB.decode(JSON.parse(fs.readFileSync(D + f)));
   await T('optimisation : trouve un vrai réglage et refuse le hasard', async () => {
     const A = at('2020-01-01T00:00'), E = at('2026-01-01T00:00'), C = MB.cuts(A, E), mkT = (f) => Array.from({ length: 1200 }, (_, i) => { const t = A + i * 2600; return { t0: t, t1: t + 60, x: 1, d: 1, how: 'x', r: f(i, t) }; }).map((t) => ({ ...t, pc: t.r })), run = (g2) => async (L) => L.map((c) => MB.segL(mkT((i, t) => g2(c, i, t)), C.L)), c0 = { buy: 'b', sell: 's', sl: 'code', tp: 'code', tfMin: 5 };
     const good = await MB.search(c0, run((c, i) => (i % 5 < (c.tp === 'rr' && c.tpK === 3 ? 3 : 2) ? 2 : -1.3))); assert.equal(good.pick?.c.tpK, 3); const luck = await MB.search(c0, run((c, i, t) => (i % 5 < (c.tp === 'rr' && c.tpK === 3 ? (t < C.c ? 3 : 1) : 2) ? 2 : -1.3))); assert.equal(luck.pick, null); });
+  // ---- ensemble de stratégies : t0 = mercredi 10:00 New York
+  await T('ensemble : deux trades en même temps, max par jour, SL de suite, perte du jour, période commune', () => {
+    const q = (r, a, b, how = r < 0 ? 'SL' : 'TP') => ({ ...tr(r, a, b), how }), P = { from: t0 - 1000, to: t0 + 9000 }, go = (A, B, o, w = 1, risk = 1) => { const C = MB.mixList([{ ...P, sym: 'XAUUSD', tf: '15', name: 'Or', w, trades: A }, { ...P, sym: 'US100', tf: '5', name: 'US', trades: B }]); return MB.mixRun(C.list, o, risk); }, at0 = (x) => x.trades.map((t) => t.t0 - t0);
+    const A = [q(2, 0, 100), q(-1, 120, 130), q(2, 1440, 1500)], B = [q(-1, 10, 60), q(-1, 140, 150), q(2, 160, 200), q(2, 1450, 1460)];
+    let x = go(A, B, {}); assert.equal(x.trades.length, 7); assert.equal(x.both, 2); assert.equal(MB.stats(x.trades).net, 5);
+    x = go(A, B, { tr: 3 }); assert.deepEqual(at0(x), [0, 10, 120, 1440, 1450]); assert.deepEqual(x.why, { tr: 2, sl: 0, loss: 0 });
+    // SL à 60, gain à 100, SL à 130 puis 150 : deux de suite, donc le trade de 160 est sauté, et le lendemain repart
+    x = go(A, B, { sl: 2 }); assert.deepEqual(at0(x), [0, 10, 120, 140, 1440, 1450]); assert.equal(x.why.sl, 1); assert.equal(x.skip[0].t0 - t0, 160);
+    // un SL pas encore fermé au moment de l'entrée ne compte pas ; un gain qui ferme après l'arrêt ne relance pas la journée
+    x = go([q(-1, 0, 50), q(2, 5, 90), q(2, 100, 110)], [q(-1, 10, 60), q(2, 55, 58)], { sl: 2 }); assert.deepEqual(at0(x), [0, 5, 10, 55, 100]); x = go([q(-1, 0, 50), q(2, 5, 90), q(2, 100, 110)], [q(-1, 10, 60)], { sl: 2 }); assert.deepEqual(at0(x), [0, 5, 10]);
+    x = go([q(-1, 0, 5), q(0, 10, 20, 'BE'), q(-1, 30, 40), q(2, 50, 60)], [], { sl: 2 }); assert.equal(x.why.sl, 1); // une sortie à l'entrée ne casse pas la série
+    x = go(A, B, { loss: 1 }, 1, .5); assert.equal(x.why.loss, 0); x = go(A, B, { loss: 1 }, 1, 1); assert.deepEqual(at0(x), [0, 10, 1440, 1450]); assert.equal(x.why.loss, 3); // -1 % atteint à 60, même si un gain ferme à 100
+    x = go(A, B, {}, .5); assert.equal(MB.stats(x.trades).net, 3.5); assert.equal(x.trades[0].r0, 2); const C = MB.mixList([{ from: t0, to: t0 + 150, trades: A }, { from: t0 + 5, to: t0 + 9000, trades: B }]); assert.deepEqual(C.list.map((t) => t.t0 - t0), [10, 120, 140]);
+  });
   // ---- swap, TP partiel, trailing, news, sauvegarde
   await T('nuits : 17:00 New York, triple le mercredi (vendredi pour les indices), chaque jour pour le Bitcoin', () => {
     const W = at('2024-01-10T15:00'); // mercredi 10:00 à New York
