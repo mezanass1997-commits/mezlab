@@ -14,5 +14,5 @@
   // écart entre l'horloge de l'appareil et l'heure du serveur
   const ls = (v) => { try { if (v === undefined) return +localStorage.getItem('mb.skew') || 0; localStorage.setItem('mb.skew', v); } catch { return 0; } }; Store.skew = ls();
   const t0 = Date.now(); fetch('apk/version.json?t=' + t0, { method: 'HEAD', cache: 'no-store' }).then((r) => { const s = Date.parse(r.headers.get('date')), m = (t0 + Date.now()) / 2, d = s + 500 - m; if (Number.isFinite(d) && +(r.headers.get('age') || 0) < 5) { Store.skew = Math.abs(d) < 5000 ? 0 : Math.round(d); ls(Store.skew); } }).catch(() => {});
-  if ('serviceWorker' in navigator && (!here || /[?&]sw\b/.test(location.search))) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  if ('serviceWorker' in navigator && (!here || /[?&]sw\b/.test(location.search))) App.soon(() => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
 })();

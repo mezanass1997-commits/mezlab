@@ -179,6 +179,7 @@
       if (d.h !== undefined) this.handle(d.it, d.h, this.snap(x, y, d.it.p.length === 2 ? d.it.p[1 - d.h] : null, d.it.k));
       else { const di = Math.round((x - d.x) / c.bw), dy = y - d.y; d.it.p = d.p0.map((p, i) => [MB.TOOLS[d.it.k][1] === 0 ? p[0] + di * c.tf : c.timeAt(Math.round(d.i0[i]) + di), c.P(c.Y(p[1]) + dy)]); }
     }
+    moved(k) { if (this.drag?.i0) this.drag.i0 = this.drag.i0.map((v) => v + k); }
     free(x) { const c = this.c, i = c.I(x), a = Math.floor(i); return c.timeAt(a) + (i - a) * c.tf; }
     up(x, y, cancel) {
       const q = this.tmp; if (this.drag) { const d = this.drag; this.drag = null; if (d.moved) this.done(); else this.old.pop(); return; }

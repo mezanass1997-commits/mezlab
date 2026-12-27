@@ -28,17 +28,20 @@
   const rpc = (i, m, say) => new Promise((ok, no) => { const w = wk(i), id = ++rid; w.p[id] = { ok, no, say }; w.postMessage({ ...m, id }); });
 
   // ---- chart
-  const chart = new MB.Chart($('chart'), { down: (x, y, e) => App.down?.(x, y, e), move: (x, y, e) => App.move?.(x, y, e), up: (x, y, c) => App.up?.(x, y, c), hover: (x, y) => App.hover?.(x, y), tap: (x, y) => App.tap?.(x, y), bar: (i, d) => legend(i, d), trade: (t) => { sel = t && R ? R.sim.trades.indexOf(t) : -1; legendTrade(t); markRow(); }, view: (a) => { if (a < 60 && !App.replay?.on) older(); App.linked?.(); } });
-  let bars = null, barsFrom = 0, loading = 0, loadedP = Promise.resolve();
+  const chart = new MB.Chart($('chart'), { down: (x, y, e) => App.down?.(x, y, e), move: (x, y, e) => App.move?.(x, y, e), up: (x, y, c) => App.up?.(x, y, c), hover: (x, y) => App.hover?.(x, y), tap: (x, y) => App.tap?.(x, y), bar: (i, d) => legend(i, d), trade: (t) => { sel = t && R ? R.sim.trades.indexOf(t) : -1; legendTrade(t); markRow(); }, view: (a) => { if (a < 60 && !App.replay?.on) older(); const h = !(part && a < 4); if ($('hist').hidden !== h) $('hist').hidden = h; App.linked?.(); } });
+  let bars = null, part = false, barsFrom = 0, loading = 0, loadedP = Promise.resolve();
   const info = (s) => INDEX.m[s], range = (sym, tf) => { const m = info(sym); return { sym, tf, years: m.years, from: m.from, to: m.to + 1 }; };
   const loadBars = (keep) => loadedP = load0(keep);
   async function load0(keep) {
-    const n = ++loading, m = info(S.sym), small = +S.tf < 5 && S.tf !== 'D', W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
+    const n = ++loading, m = info(S.sym), dc = MB.MARKETS[S.sym].dec; part = false; const small = +S.tf < 5 && S.tf !== 'D', W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
     else if (!keep) { barsFrom = small ? Math.max(m.from, to - (S.tf === '1' ? 120 : 365) * 1440) : m.from; bars = null; chart.d = null; chart.msg = 'Chargement des bougies…'; chart.draw(); }
     try {
-      const d = await rpc(0, { op: 'bars', sym: S.sym, tf: S.tf, years: m.years, from: barsFrom, to });
-      if (n !== loading) return; bars = d; if (App.replay?.on) { chart.dec = MB.MARKETS[S.sym].dec; await App.replay.rebase(d); return; } chart.set(d, tfMin(S.tf), MB.MARKETS[S.sym].dec, keep); legend(d.t.length - 1, d); overlay(); App.barsReady?.();
-    } catch (e) { if (n === loading) { chart.msg = 'Impossible de charger les bougies. Vérifie ta connexion.'; chart.draw(); toast(e.message); } }
+      const ask = { op: 'bars', sym: S.sym, tf: S.tf, years: m.years, from: barsFrom, to };
+      if (!keep && !W && !App.replay?.on) { // les derniers mois d'abord : le chart s'ouvre, puis toute l'histoire arrive derrière. bars reste vide jusque-là
+        const q = await rpc(0, { ...ask, quick: true }).catch(() => null); if (n !== loading) return; if (q?.t.length > 30) { part = true; chart.set(q, tfMin(S.tf), dc, false); legend(q.t.length - 1, q); overlay(); App.barsReady?.(); App.splashOff?.(); }
+      }
+      const d = await rpc(0, ask); if (n !== loading) return; keep ||= part; part = false; bars = d; if (App.replay?.on) { chart.dec = MB.MARKETS[S.sym].dec; await App.replay.rebase(d); return; } chart.set(d, tfMin(S.tf), MB.MARKETS[S.sym].dec, keep); legend(d.t.length - 1, d); overlay(); App.barsReady?.();
+    } catch (e) { if (n === loading) { part = false; if (chart.d) { toast('Toute l’histoire du marché n’est pas arrivée. Vérifie ta connexion et recharge la page.', 8000); return; } chart.msg = 'Impossible de charger les bougies. Vérifie ta connexion.'; chart.draw(); toast(e.message); } }
   }
   function older() { const m = info(S.sym); if (!bars || +S.tf >= 5 || S.tf === 'D' || barsFrom <= m.from || older.busy) return; older.busy = true; barsFrom = Math.max(m.from, barsFrom - (S.tf === '1' ? 180 : 365) * 1440); loadBars(true).finally(() => { older.busy = false; }); }
   function legend(i, d) {
@@ -349,7 +352,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     else if ((x = q('[data-show]'))) { S.show = { ...S.show, [x.dataset.show]: !S.show[x.dataset.show] }; saveSet(); x.setAttribute('aria-checked', S.show[x.dataset.show]); overlay(); }
     else if ((x = q('[data-theme]'))) { S.theme = x.dataset.theme; saveSet(); applyTheme(); rePop(); }
     else if (q('[data-grid]')) { S.colors = { ...theme(), grid: !theme().grid }; S.theme = 'perso'; saveSet(); applyTheme(); rePop(); }
-    else if (q('[data-go]')) { const [y, m, d] = $('gD').value.split('-').map(Number), [h, mi] = ($('gT').value || '00:00').split(':').map(Number); if (!y) return; const u = Date.UTC(y, m - 1, d, h, mi) / 6e4, t = u - MB.tzOffset(S.tz, u); closePop(); if (bars && t < bars.t[0] && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t - 40000); loadBars(true).then(() => chart.goTo(t)); } else chart.goTo(t); }
+    else if (q('[data-go]')) { const [y, m, d] = $('gD').value.split('-').map(Number), [h, mi] = ($('gT').value || '00:00').split(':').map(Number); if (!y) return; const u = Date.UTC(y, m - 1, d, h, mi) / 6e4, t = u - MB.tzOffset(S.tz, u); closePop(); if (bars && t < bars.t[0] && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t - 40000); loadBars(true).then(() => chart.goTo(t)); } else (part ? loadedP : Promise.resolve()).then(() => chart.goTo(t)); }
     else if (q('[data-last]')) { closePop(); chart.end(); }
     else if ((x = q('[data-tab]'))) { tab = x.dataset.tab; shown = 100; render(); $('resB').scrollTop = 0; }
     else if (q('[data-more]')) { shown += 300; render(); }
@@ -395,8 +398,8 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
   chip();
   App.navs?.();
   // écran du logo : il part dès que les bougies (ou un message d'erreur) sont là
-  const splashOff = () => { const x = $('splash'); if (x && !x.classList.contains('off')) { x.classList.add('off'); setTimeout(() => x.remove(), 300); } }; setTimeout(splashOff, 8000);
-  fetch('data/index.json').then((r) => { if (!r.ok) throw 0; return r.json(); }).then((j) => { INDEX = j; heads(); App.navs?.(); return loadBars(); }).then(splashOff).catch(() => { splashOff(); chart.msg = 'Impossible de charger les données. Vérifie ta connexion et recharge la page.'; chart.draw(); });
+  const splashOff = () => { const x = $('splash'); if (x && !x.classList.contains('off')) { x.classList.add('off'); setTimeout(() => x.remove(), 300); } }; let calm = null; const calmP = new Promise((ok) => { calm = ok; }); App.soon = (f) => { calmP.then(f); }; App.splashOff = () => { splashOff(); calm(); }; setTimeout(App.splashOff, 8000); // App.soon : ce qui peut attendre que le chart soit là
+  fetch('data/index.json').then((r) => { if (!r.ok) throw 0; return r.json(); }).then((j) => { INDEX = j; heads(); App.navs?.(); return loadBars(); }).then(App.splashOff).catch(() => { App.splashOff(); chart.msg = 'Impossible de charger les données. Vérifie ta connexion et recharge la page.'; chart.draw(); });
   Store.fail = (col, e) => toast(e?.code === 'quota_exceeded' ? 'La mémoire en ligne est pleine : supprime d’anciennes stratégies.' : 'Un élément est trop grand pour être enregistré en ligne.');
   let known = new Set(), seen = false;
   Store.on.push((col, id) => {
@@ -407,7 +410,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     if (app.dataset.page === 'pine') fillPine();
   });
   Object.defineProperties(App, Object.getOwnPropertyDescriptors({ lastOf, costFor, calc, applyTheme, S, $, app, esc, nb, sg, toNum, MOIS, TFN, tfMin, phone, saveSet, toast, rpc, chart, POPS, openPop, closePop, rePop, setSym, page, info, day, iso, dur, cl, theme, legend, legendTrade, heads, chip, render, openRes, overlay, loadBars, run, loaded: async () => { for (;;) { const p = loadedP; await p; if (p === loadedP) return; } }, openCode, fillPine, showErr, isStrat, bare, gotoTrade, U, drawEq, verdict, follow, keep, setDraft, spread, swapOf, resOn, narrow, place, peek, explain, auto, CAP, NW, halt: () => { for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); }, 
-    get bars() { return bars; }, get R() { return R; }, set R(v) { R = v; }, get tab() { return tab; }, set tab(v) { tab = v; }, get draft() { return draft; }, set draft(v) { draft = v; saveDraft(); }, get INDEX() { return INDEX; }, set sel(v) { sel = v; }, get running() { return running; },
+    get bars() { return bars; }, get part() { return part; }, get R() { return R; }, set R(v) { R = v; }, get tab() { return tab; }, set tab(v) { tab = v; }, get draft() { return draft; }, set draft(v) { draft = v; saveDraft(); }, get INDEX() { return INDEX; }, set sel(v) { sel = v; }, get running() { return running; },
     needBars: async (t) => { if (bars && t < bars.t[0] + 40 * tfMin(S.tf) && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t - 60 * 1440); await loadBars(true); } } }));
   Store.init();
   self.__mb = { S, get R() { return R; }, get draft() { return draft; }, chart, run, setDraft, fillPine, page };

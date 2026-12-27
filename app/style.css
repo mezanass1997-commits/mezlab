@@ -297,3 +297,4 @@ select,input[type=text],input[type=date],input[type=time]{border-radius:8px}sele
 #main{container:mn/inline-size}@container mn (max-width:330px){#legend span:nth-child(n+2):nth-child(-n+4),#legend span:nth-child(6){display:none}}
 @media(min-width:900px){#hint{top:56px}}
 @media(max-height:500px){.pop[data-k=tools]{overflow:auto;height:auto;gap:8px}.pop[data-k=tools] .tl{display:block;columns:2;flex:none;max-height:none;overflow:visible}.pop[data-k=tools] .ixq input{height:36px}}
+#hist{position:absolute;left:12px;bottom:38px;z-index:2;padding:6px 10px;border:1px solid var(--ln2);border-radius:8px;background:var(--pan);color:var(--mut);font-size:13px;pointer-events:none}#hist[hidden]{display:none}

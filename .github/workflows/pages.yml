@@ -24,6 +24,8 @@ jobs:
       - name: Prendre les dernières données
         env: { GH_TOKEN: '${{ github.token }}' }
         run: bash tools/prendre.sh
+      - name: Préparer les petits fichiers des derniers mois
+        run: node tools/recent.cjs app/data
       - run: node tests/run.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -12,3 +12,5 @@ CLAUDE.local.md
 LIRE-MOI.md
 tests/navigateur/*.png
 tests/navigateur/pc_*/
+app/data/*_5r.json
+app/data/*_1r.json

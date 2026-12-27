@@ -1,11 +1,11 @@
 // Worker : charge les données, fait tourner le code Pine par morceaux, simule les trades.
 importScripts('data.js', 'market.js', 'fasttime.js', 'engine.js', 'backtest.js', 'analysis.js', 'report.js', 'firms.js', 'optim.js', 'idees.js');
-const files = {}, series = {}, SIG = {}, fine = async (m) => MB.slice(await get(m.sym, +m.tf < 5 ? '1' : '5', m.from, m.to, m.years), m.from, m.to), base = new URL('../data/', self.location.href).href;
+const files = {}, series = {}, SIG = {}, has = new Set(), miss = new Set(), fine = async (m) => MB.slice(await get(m.sym, +m.tf < 5 ? '1' : '5', m.from, m.to, m.years), m.from, m.to), base = new URL('../data/', self.location.href).href;
 let engine = null, stopId = 0;
 const load = (name) => files[name] ??= (async () => {
   const r = await fetch(base + name); if (!r.ok) throw new Error('données introuvables : ' + name);
   return MB.decode(await r.json());
-})().catch((e) => { delete files[name]; throw e; });
+})().then((d) => { has.add(name); return d; }, (e) => { delete files[name]; throw e; });
 const year = (m) => new Date(m * 6e4).getUTCFullYear();
 // bougies d'un marché ; pour 1 et 3 minutes, seulement les années utiles
 async function get(sym, tf, from, to, years) {
@@ -16,9 +16,14 @@ async function get(sym, tf, from, to, years) {
   }
   return series[sym + tf] ??= load(sym + '_5.json').then((s) => MB.aggregate(sym, s, tf));
 }
+// les derniers mois (petit fichier de tools/recent.cjs), pour montrer le chart tout de suite. null si tout est déjà là ou si le petit fichier manque
+async function recent(sym, tf, years) {
+  const low = tf === '1' || tf === '3', k = `${sym}_${low ? 1 : 5}r.json`; if (has.has(low ? `${sym}_1_${years[years.length - 1]}.json` : sym + '_5.json') || miss.has(k)) return null;
+  let s; try { s = await load(k); } catch { miss.add(k); return null; } const q = MB.aggregate(sym, s, tf); return q === s ? s : MB.slice(q, q.t[1], null); // la première grande bougie est coupée : on l'enlève
+}
 const ops = {
-  async bars({ sym, tf, from, to, years }) {
-    const s = MB.slice(await get(sym, tf, from, to, years), from, to), o = {};
+  async bars({ sym, tf, from, to, years, quick }) {
+    const a = quick ? await recent(sym, tf, years) : await get(sym, tf, from, to, years); if (!a) return [null]; const s = MB.slice(a, from, to), o = {};
     for (const k of ['t', 'o', 'h', 'l', 'c', 'v', 's']) if (s[k]) o[k] = Float64Array.from(s[k]);
     return [o, Object.values(o).map((a) => a.buffer)];
   },

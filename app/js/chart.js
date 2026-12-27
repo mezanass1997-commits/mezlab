@@ -32,6 +32,8 @@
     }
     // ---- données
     set(d, tfMin, dec, keep) {
+      const old = keep && this.tf === tfMin && this.d?.t.length ? this.d : null, k = old ? MB.find(d.t, old.t[0]) : -1;
+      if (old && d.t[k] === old.t[0]) { this.d = d; this.dec = dec; if (k) { this.right += k; this.moved?.(k); for (const l of this.layers) l.moved?.(k); } this.idx(); this.draw(); return; } // plus de passé : l'écran, l'échelle et le geste en cours restent pareils
       const t = keep && this.d ? this.timeAt(this.right) : null;
       this.d = d; this.tf = tfMin; this.dec = dec; this.sel = keep ? this.sel : null;
       if (t != null) this.right = this.indexOf(t); else this.end();
@@ -78,7 +80,7 @@
     }
     // ---- gestes
     events() {
-      const c = this.cv, P = new Map(); let mode = null, sx = 0, sy = 0, r0 = 0, moved = false, pinch = 0, ya = 0, yb = 0, hold = 0, touch = false, V = [], fly = 0; const still = () => { cancelAnimationFrame(fly); fly = 0; };
+      const c = this.cv, P = new Map(); let mode = null, sx = 0, sy = 0, r0 = 0, moved = false, pinch = 0, ya = 0, yb = 0, hold = 0, touch = false, V = [], fly = 0; const still = () => { cancelAnimationFrame(fly); fly = 0; }; this.moved = (k) => { r0 += k; };
       const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       c.addEventListener('pointerdown', (e) => {
         const [x, y] = pos(e); touch = e.pointerType !== 'mouse'; this.shift = e.shiftKey; still(); V = []; if (e.button === 2) return; c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;

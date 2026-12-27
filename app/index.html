@@ -9,6 +9,7 @@
 <meta name="claude:search" content="Backtest and replay app with a large dark candlestick chart for nine markets, from 2020, 1 minute to 1 day. Paste Pine Script code to see its signals, trades, win rate, drawdown and monthly calendar, or replay the market candle by candle with market, limit and stop orders. Includes drawing and ICT tools, own trading rules, a trade journal with tags, Monte Carlo and a comparison of two strategies. Similar to FX Replay or a TradingView strategy tester.">
 <meta name="theme-color" content="#121214">
 <script data-mode>try { if (JSON.parse(localStorage.getItem('mb.set') || '{}').mode === 'clair') document.documentElement.dataset.mode = 'clair'; } catch { /* premier passage */ }</script>
+<script>/* les dernières bougies partent en même temps que l'app, sans attendre le code */ try { if (/^http/.test(location.protocol) && !self.claude) { const s = JSON.parse(localStorage.getItem('mb.set') || '{}'); for (const u of ['index', (/^\w{5,6}$/.test(s.sym) ? s.sym : 'US100') + (s.tf === '1' || s.tf === '3' ? '_1r' : '_5r')]) fetch('data/' + u + '.json').catch(() => {}); } } catch { /* pas grave */ }</script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700;800&amp;family=Red+Hat+Mono:wght@400;500&amp;family=Red+Hat+Text:wght@400;500;600;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
@@ -54,6 +55,7 @@
       <div id="tinfo" hidden></div>
       <div id="ptable" hidden></div>
       <button type="button" id="clast" data-act="cLast" aria-label="Aller à la dernière bougie" title="Dernière bougie" hidden><i class="i rt"></i></button>
+      <div id="hist" role="status" hidden>La suite de l’histoire arrive…</div>
       <button type="button" class="b line" id="gmin" data-act="gMax" hidden>Voir tous les charts</button>
     </div></div>
     <div id="tbar" class="pc" role="toolbar" aria-label="Outils de dessin" aria-orientation="vertical"></div>
