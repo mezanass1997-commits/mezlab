@@ -32,7 +32,7 @@ def worker():
 def page(files, full, fonts):
     s = rd('index.html'); idx = json.loads(rd('data/index.json')); css = rd('style.css'); assert not re.search(r'url\((?!["\']?data:)', css)
     f = lambda n: b64(open(os.path.join(fonts, n), 'rb').read())
-    face = ''.join(f"@font-face{{font-family:'{n}';font-weight:{w};font-display:swap;src:url(data:font/woff2;base64,{f(p)}) format('woff2')}}" for n, w, p in [('Inter', '100 900', 'inter-latin-wght-normal.woff2'), ('JetBrains Mono', '100 800', 'jetbrains-mono-latin-wght-normal.woff2')])
+    face = ''.join(f"@font-face{{font-family:'{n}';font-weight:{w};font-display:swap;src:url(data:font/woff2;base64,{f(p)}) format('woff2')}}" for n, w, p in [('Red Hat Text', '300 700', 'red-hat-text-latin-wght-normal.woff2'), ('Red Hat Display', '300 900', 'red-hat-display-latin-wght-normal.woff2'), ('Red Hat Mono', '300 700', 'red-hat-mono-latin-wght-normal.woff2')])
     s = re.sub(r'<link rel="preconnect"[^>]*>\n|<link rel="stylesheet" href="https[^>]*>\n|<link rel="apple-touch-icon"[^>]*>\n', '', s)
     s = rep(s, '<link rel="stylesheet" href="style.css">', '<style>' + face + '\n' + css + '</style>')
     s = rep(s, 'href="icon.svg"', 'href="data:image/svg+xml;base64,' + b64(rd('icon.svg').encode()) + '"')

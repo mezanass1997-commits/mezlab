@@ -76,6 +76,9 @@
   const arr = (s) => Array.isArray(s) ? s : Array.isArray(s?.data) ? s.data : null;
   const clean = (k) => k.replace(/^(glb\d+_|if\d+_|for\d+_|else\d+_|fn\d+_)+/, '');
 
+  // un trade fermé en plusieurs fois (TP1, TP2...) reste un seul trade : prix de sortie moyen selon la taille de chaque partie
+  MB.mergeParts = (L) => { const by = new Map(); for (const t of L) { const k = [t.entry_bar_index, t.entry_id, Math.sign(t.size), t.entry_price].join('|'), q = by.get(k); if (q) q.push(t); else by.set(k, [t]); } return [...by.values()].map((P) => { if (P.length === 1) return P[0]; const s = P.reduce((a, t) => a + Math.abs(t.size), 0), end = P.reduce((a, t) => (t.exit_bar_index ?? Infinity) >= (a.exit_bar_index ?? Infinity) ? t : a), open = P.some((t) => t.exit_price == null); return { ...end, size: Math.sign(end.size) * s, exit_price: open ? null : P.reduce((a, t) => a + t.exit_price * Math.abs(t.size), 0) / s, exit_time: open ? null : end.exit_time, exit_bar_index: open ? undefined : end.exit_bar_index, exit_id: P.every((t) => t.exit_id === end.exit_id) ? end.exit_id : 'partiel', parts: P }; }); };
+
   // Fait tourner le code sur [warm, to] et garde ce qui se passe dans [from, end[
   MB.runPine = async (PineTS, code, { sym, tf, get, warm, from, end, to, now, step, draw, inputs }) => {
     const errs = [];
@@ -94,17 +97,19 @@
       const mt = 10 ** -MB.MARKETS[sym].dec, byE = {}, ok = (v) => v != null && Number.isFinite(v);
       for (const [id, ...q] of Orders.log) (byE[id] ??= []).push(q);
       // premier SL (ou TP) posé pour ce trade : prix direct, ou distance en ticks
+      const all = [...ctx.strategy.closedtrades, ...ctx.strategy.opentrades], ends = ctx.strategy.closedtrades.map((t) => t.exit_bar_index).filter(ok).sort((a, b) => a - b);
       const find = (t, dir, ip, it) => {
-        const d = Math.sign(t.size);
-        for (const k of [t.entry_id, '']) for (const x of byE[k] || []) {
-          if (x[0] < t.entry_bar_index - 1 || x[0] > (t.exit_bar_index ?? n)) continue;
-          const v = ok(x[ip]) ? x[ip] : ok(x[it]) ? t.entry_price + d * dir * x[it] * mt : NaN;
-          if ((v - t.entry_price) * d * dir > 0) return v;
-        }
-        return NaN;
+        const d = Math.sign(t.size), en = t.entry_bar_index, val = (x) => { const v = ok(x[ip]) ? x[ip] : ok(x[it]) ? t.entry_price + d * dir * x[it] * mt : NaN; return (v - t.entry_price) * d * dir > 0 ? v : NaN; }, first = (a, z) => { for (const k of [t.entry_id, '']) for (const x of byE[k] || []) if (x[0] >= a && x[0] <= z) { const v = val(x); if (ok(v)) return v; } return NaN; };
+        const v = first(en - 1, en); if (ok(v)) return v;
+        // entrée limit ou stop remplie plusieurs bougies après le signal : le dernier SL posé depuis la fin du trade d'avant
+        const e0 = ends[MB.find(ends, en + 1) - 1 - (t.parts || [t]).filter((q) => q.exit_bar_index === en).length] ?? -1; for (const k of [t.entry_id, '']) { const Q = byE[k] || []; for (let i = Q.length - 1; i >= 0; i--) if (Q[i][0] < en - 1 && Q[i][0] >= e0) { const y = val(Q[i]); if (ok(y)) return y; } }
+        return first(en + 1, t.exit_bar_index ?? n);
       };
-      const all = [...ctx.strategy.closedtrades, ...ctx.strategy.opentrades];
-      out.trades = all.filter((t) => t.entry_bar_index >= i0 && t.entry_bar_index < i1).map((t) => ({ d: Math.sign(t.size), t0: t.entry_time / 6e4, e: t.entry_price, sl: find(t, -1, 1, 2), tp: find(t, 1, 3, 4), t1: t.exit_time != null ? t.exit_time / 6e4 : null, x: t.exit_price ?? null, id: t.entry_id, how: t.exit_id || '' }));
+      // plusieurs TP : on montre le plus loin
+      const far = (t) => { let y = find(t, 1, 3, 4); if (t.parts) { const d = Math.sign(t.size); for (const k of [t.entry_id, '']) for (const x of byE[k] || []) if (x[0] >= t.entry_bar_index - 1 && x[0] <= t.entry_bar_index) { const v = ok(x[3]) ? x[3] : ok(x[4]) ? t.entry_price + d * x[4] * mt : NaN; if ((v - t.entry_price) * d > 0 && !((v - y) * d <= 0)) y = v; } } return y; };
+      // cut : part déjà fermée avant la dernière sortie (w), son prix moyen (p), sa dernière heure (t) ; l = prix de la dernière sortie
+      const cutOf = (t) => { const P = t.parts, L = P?.[P.length - 1]; if (!P || t.exit_price == null || P.every((q) => q.exit_price === L.exit_price)) return {}; const last = P.filter((q) => q.exit_bar_index === t.exit_bar_index && q.exit_price === L.exit_price), A = P.filter((q) => !last.includes(q)), w = A.reduce((a, q) => a + Math.abs(q.size), 0), s = Math.abs(t.size); return { cut: { w: w / s, p: A.reduce((a, q) => a + q.exit_price * Math.abs(q.size), 0) / w, t: Math.max(...A.map((q) => q.exit_time)) / 6e4, l: L.exit_price } }; };
+      out.trades = MB.mergeParts(all.filter((t) => t.entry_bar_index >= i0 && t.entry_bar_index < i1)).map((t) => ({ ...cutOf(t), d: Math.sign(t.size), t0: t.entry_time / 6e4, e: t.entry_price, sl: find(t, -1, 1, 2), tp: far(t), t1: t.exit_time != null ? t.exit_time / 6e4 : null, x: t.exit_price ?? null, id: t.entry_id, how: t.exit_id || '' }));
     }
     {
       // ---- variables globales du code : booléens (signaux), positions -1/0/1, prix

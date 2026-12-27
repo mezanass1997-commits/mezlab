@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   const MB = g.MB;
-  const FONT = '12px Inter, system-ui, sans-serif', BOLD = '600 12px Inter, system-ui, sans-serif';
+  const FONT = '12px "Red Hat Text", system-ui, sans-serif', BOLD = '600 12px "Red Hat Text", system-ui, sans-serif';
   const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   const p2 = (x) => (x < 10 ? '0' : '') + x;
   const lum = (h) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * 3 + ((n >> 8) & 255) * 6 + (n & 255)) / 10; };
@@ -258,7 +258,7 @@
         for (const [t, p, text, col, tc, st, yl] of ov.live ? ov.labels.slice().sort((q, r) => r[0] - q[0]) : ov.labels) {
           if (cut != null && t >= cut) continue; const i = this.indexOf(t), x = this.X(i); if (x < -80 || x > this.pw + 80) continue; const q = Math.max(0, Math.min(this.d.t.length - 1, Math.round(i)));
           const L = String(text).split('\n').slice(0, 6), y = /above|ab$/.test(yl) ? this.Y(this.d.h[q]) - 6 : /below|bl$/.test(yl) ? this.Y(this.d.l[q]) + 6 : this.Y(p), s = String(st || ''); if (y < -60 || y > H + 60) continue;
-          c.font = '11px Inter, system-ui, sans-serif'; const w = Math.max(...L.map((z) => c.measureText(z).width)) + 10, h = L.length * 13 + 6, none = /none|text_outline/.test(s) || !text;
+          c.font = '11px "Red Hat Text", system-ui, sans-serif'; const w = Math.max(...L.map((z) => c.measureText(z).width)) + 10, h = L.length * 13 + 6, none = /none|text_outline/.test(s) || !text;
           let bx = x - w / 2, by = y - h - 5; if (/label_up|lup/.test(s)) by = y + 5; else if (/label_left/.test(s)) { bx = x + 5; by = y - h / 2; } else if (/label_right/.test(s)) { bx = x - w - 5; by = y - h / 2; } else if (/center|lcr/.test(s) || none) by = y - h / 2;
           if (ov.live && text) { if (seen.some((r) => bx < r[2] + 2 && bx + w > r[0] - 2 && by < r[3] + 1 && by + h > r[1] - 1)) continue; seen.push([bx, by, bx + w, by + h]); }
           const alpha = col && col.length === 9 ? parseInt(col.slice(7), 16) : 255; if (!none && col && alpha > 8) { c.fillStyle = col; c.beginPath(); c.roundRect(bx, by, w, h, 3); c.fill(); }

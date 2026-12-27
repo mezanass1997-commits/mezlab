@@ -10,7 +10,7 @@
 Tout est gardé en UTC.
 
 ## Version en un seul fichier
-`python3 tools/html.py DOSSIER_POLICES DOSSIER_SORTIE` fabrique `MezLab.html` (5m à 1D) et `MezLab-complet.html` (avec 1m et 3m). S'ouvre par double-clic, sans Internet. Polices : fichiers `*-latin-wght-normal.woff2` de `@fontsource-variable/inter` et `@fontsource-variable/jetbrains-mono`.
+`python3 tools/html.py DOSSIER_POLICES DOSSIER_SORTIE` fabrique `MezLab.html` (5m à 1D) et `MezLab-complet.html` (avec 1m et 3m). S'ouvre par double-clic, sans Internet. Polices : fichiers `*-latin-wght-normal.woff2` de `@fontsource-variable/red-hat-text`, `red-hat-display` et `red-hat-mono`.
 
 ## Données
 Le robot `.github/workflows/donnees.yml` passe du 2 au 6 de chaque mois : il ajoute les nouvelles bougies (`tools/update.py`), lance les tests, range les données dans la « release » `donnees` (`tools/ranger.sh`) et relance la mise en ligne, qui les reprend avec `tools/prendre.sh`. Les fichiers de `app/data` dans le dépôt sont la base de départ. `DONNEES.md` garde la trace de chaque mise à jour. Les dates FOMC, NFP et CPI de `js/market.js` vont jusqu'à fin 2027 et s'ajoutent à la main.

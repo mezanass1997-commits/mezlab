@@ -96,6 +96,19 @@
   };
   // ---- ancien / récent : la même stratégie sur deux parties de la période
   MB.split = (T, cut) => [T.filter((t) => t.t0 < cut), T.filter((t) => t.t0 >= cut)].map((x) => MB.stats(x));
+  // ---- « En bref » : perdante, fragile, bonne ou trop peu de trades. leaks : ce qui perd sur l'ancien ET sur le récent, pas un hasard d'une seule période
+  MB.verdict = (trades, from, to) => {
+    const T = trades.filter((t) => t.x != null), s = MB.stats(T), u = s.unit, cut = from + (to - from) * .7, A = T.filter((t) => t.t0 < cut), Z = T.filter((t) => t.t0 >= cut), o = MB.stats(A), r = MB.stats(Z), leaks = [];
+    const why = r.n && r.net <= 0 ? 'old' : o.n && o.net <= 0 ? 'new' : s.dd >= s.net ? 'dd' : '', k = s.n < 30 ? 'few' : s.net <= 0 ? 'bad' : why ? 'weak' : 'good';
+    // de chaque côté, la perte par trade doit faire au moins 30 % de sa moyenne : une perte presque nulle ne compte pas
+    if (k !== 'few') for (const [g, f] of [['h', MB.byHour], ['j', MB.byDow]]) { const a = f(A, u), z = f(Z, u), lose = (x, e) => x && x.r / x.n <= .3 * e.r / e.n; for (const [q, e] of f(T, u)) if (e.n >= 30 && e.r < -.15 * s.dd && lose(a.get(q), e) && lose(z.get(q), e)) leaks.push({ g, q, r: e.r, n: e.n }); }
+    return { k, why, s, o, r, cut, leaks: leaks.sort((a, b) => a.r - b.r).slice(0, 2) };
+  };
+  // ---- suivi d'une solution : ce qu'elle fait sur les données arrivées après l'avoir prise (seen), par rapport à avant
+  MB.follow = (trades, seen, to) => {
+    const T = trades.filter((t) => t.x != null), [a, b] = MB.split(T, seen), was = a.n ? a.net / a.n : 0, now = b.n ? b.net / b.n : 0;
+    return { n: b.n, net: b.net, unit: MB.stats(T).unit, was, now, k: to - seen < 1440 || (!b.n && to - seen < 20160) ? 'wait' : b.n < 20 ? 'few' : b.net <= 0 ? 'bad' : now < Math.max(was * .5, .02) ? 'down' : 'good' };
+  };
   MB.combine = (A, B) => MB.stats([...A, ...B].filter((t) => t.x != null).sort((a, b) => a.t1 - b.t1));
   if (typeof module !== 'undefined') module.exports = MB;
 })(typeof self !== 'undefined' ? self : globalThis);

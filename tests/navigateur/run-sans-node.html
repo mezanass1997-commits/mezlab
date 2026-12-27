@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr"><meta charset="utf-8"><title>Tests sans Node</title>
+<!-- Lance tests/run.cjs dans le navigateur, quand Node n'est pas installé. Servir tout le dossier du projet, pas seulement app/. -->
+<pre id="o">Tests en cours…
+</pre>
+<script>
+const W = () => {
+  const cache = {}, get = (u) => { const x = new XMLHttpRequest(); x.open('GET', u, false); x.send(); if (x.status !== 200) throw new Error('introuvable : ' + u); return x.responseText; }, norm = (u) => new URL(u).href;
+  const show = (v) => { try { return typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v) ?? String(v); } catch { return String(v); } }, no = (m, d) => { throw new Error(m || d); };
+  const same = (a, b) => { // même sens que assert.deepEqual : comparaison souple, puis contenu
+    if (a == b || (a !== a && b !== b)) return true; if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (a instanceof Map || a instanceof Set) return a.constructor === b.constructor && same([...a], [...b]); if (Array.isArray(a) !== Array.isArray(b)) return false;
+    const k = Object.keys(a), l = Object.keys(b); return k.length === l.length && k.every((q) => Object.prototype.hasOwnProperty.call(b, q) && same(a[q], b[q]));
+  };
+  const assert = (v, m) => { if (!v) no(m && String(m), 'faux'); }; Object.assign(assert, { ok: assert, equal: (a, b, m) => { if (!(a == b || (a !== a && b !== b))) no(m && `${m} : ${show(a)} au lieu de ${show(b)}`, `${show(a)} au lieu de ${show(b)}`); }, notEqual: (a, b, m) => { if (a == b) no(m, `${show(a)} des deux côtés`); }, deepEqual: (a, b, m) => { if (!same(a, b)) no(m, `${show(a)} au lieu de ${show(b)}`); } });
+  const req = (dir) => (n) => {
+    if (n === 'fs') return { readFileSync: (u) => get(norm(u)) }; if (n === 'path') return { join: (a, b) => norm(a + '/' + b) }; if (n === 'assert') return assert;
+    const u = norm(/^https?:/.test(n) ? n : dir + '/' + n); if (cache[u]) return cache[u].exports; const m = cache[u] = { exports: {} }, d = u.slice(0, u.lastIndexOf('/')); new Function('module', 'exports', 'require', '__dirname', 'process', get(u) + '\n//# sourceURL=' + u)(m, m.exports, req(d), d, { exitCode: 0, env: {}, argv: [] }); return m.exports;
+  };
+  console.log = (...a) => postMessage(a.join(' ')); self.global = self;
+  onmessage = (e) => { try { req(e.data)('run.cjs'); } catch (x) { postMessage('ECHEC démarrage : ' + x.message); } };
+};
+const w = new Worker(URL.createObjectURL(new Blob([`(${W})()`]))), L = window.lignes = [], o = document.getElementById('o');
+w.onmessage = (e) => { L.push(e.data); o.textContent = L.join('\n'); }; w.onerror = (e) => { L.push('ECHEC ' + e.message); o.textContent = L.join('\n'); };
+w.postMessage(new URL('..', location.href).href.replace(/\/$/, ''));
+</script></html>

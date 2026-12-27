@@ -6,6 +6,7 @@
   const mask = (s) => s.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\/[^\n]*/g, (m) => m[0] === '/' ? ' '.repeat(m.length) : m[0] + ' '.repeat(Math.max(0, m.length - 2)) + (m.length > 1 ? m[m.length - 1] : ''));
   const close = (m, i) => { let d = 0; for (; i < m.length; i++) { if ('([{'.includes(m[i])) d++; else if (')]}'.includes(m[i]) && --d === 0) return i; } return -1; };
   const split = (m, a, b) => { const o = []; let d = 0, p = a; for (let i = a; i < b; i++) { if ('([{'.includes(m[i])) d++; else if (')]}'.includes(m[i])) d--; else if (m[i] === ',' && !d) { o.push([p, i]); p = i + 1; } } if (p < b) o.push([p, b]); return o; };
+  MB.pineTools = { mask, close, split };
   const lit = (t) => { t = t.trim(); if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return +t; if (t === 'true') return true; if (t === 'false') return false; const q = /^(["'])([\s\S]*)\1$/.exec(t); return q ? q[2].replace(/\\(["'\\])/g, '$1') : undefined; };
   const TYPES = { int: 'int', float: 'float', price: 'float', bool: 'bool', string: 'string', session: 'string', timeframe: 'string', symbol: 'string', text_area: 'string', source: 'source', color: 'color', time: 'time', enum: 'enum' };
   MB.params = (src) => {

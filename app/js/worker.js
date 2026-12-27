@@ -1,5 +1,5 @@
 // Worker : charge les données, fait tourner le code Pine par morceaux, simule les trades.
-importScripts('data.js', 'market.js', 'fasttime.js', 'engine.js', 'backtest.js', 'analysis.js', 'report.js', 'firms.js', 'optim.js');
+importScripts('data.js', 'market.js', 'fasttime.js', 'engine.js', 'backtest.js', 'analysis.js', 'report.js', 'firms.js', 'optim.js', 'idees.js');
 const files = {}, series = {}, SIG = {}, fine = async (m) => MB.slice(await get(m.sym, +m.tf < 5 ? '1' : '5', m.from, m.to, m.years), m.from, m.to), base = new URL('../data/', self.location.href).href;
 let engine = null, stopId = 0;
 const load = (name) => files[name] ??= (async () => {
@@ -52,6 +52,10 @@ const ops = {
   async grid(m, say) { const base = await fine(m), S = SIG[m.key], o = []; let t = performance.now(); for (let i = 0; i < m.cfgs.length; i++) { o.push(MB.segL(MB.simulate(base, S, m.cfgs[i], m.cost).trades, m.L)); if (performance.now() - t > 200) { t = performance.now(); say({ part: i / m.cfgs.length }); await new Promise((ok) => setTimeout(ok)); if (stopId >= m.id) throw new Error('arrêté'); } } return [o]; },
   // un code relancé avec d'autres paramètres : résumé par périodes
   async score(m) { const base = await fine(m), r = m.list ? MB.fromStrategy(MB.listSet(m.list, base, m.cfg), m.cost, base, m.cfg.tfMin) : MB.simulate(base, m.S, m.cfg, m.cost); return [{ ...MB.segL(r.trades, m.L), sp: r.sp }]; },
+  // chercheur : idées de filtres sur les trades d'une stratégie
+  async solve(m, say) { const a = m.from - MB.WARM[m.tf] * 1440, B = MB.slice(await get(m.sym, m.tf, a, m.to, m.years), a, m.to); return [await MB.solve(m, await fine(m), B, m.opt, (p) => say({ part: p }), () => stopId >= m.id)]; },
+  // la liste des idées possibles pour ces trades, à choisir à la main
+  async ideas(m) { const a = m.from - MB.WARM[m.tf] * 1440, F = MB.ideaBars(MB.slice(await get(m.sym, m.tf, a, m.to, m.years), a, m.to)); return [MB.ideas(F, MB.ideaAt(m.trades, F.B, F, m.tfMin), { strat: m.strat, tfMin: m.tfMin }).map(({ f, ...o }) => { void f; return o; })]; },
   async prop({ items, opt }, say) { let K = []; for (const m of items) K = K.concat(MB.marks(await fine(m), MB.addSwap(m.trades, m.sym, m.swap), m.cost)); K.sort((a, b) => a.t0 - b.t0); if (K.length < 20) return [{ n: K.length, rows: [] }]; return [{ n: K.length, from: K[0].t0, to: K[K.length - 1].t1, wk: K.filter((t) => t.wk != null).length, rows: MB.rankPlans(K, opt, (p) => say({ part: p })) }]; }
 };
 onmessage = async (e) => {

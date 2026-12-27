@@ -1,0 +1,29 @@
+//@version=5
+indicator("Zones 4H + signaux", overlay=true, max_boxes_count=60, max_labels_count=100)
+h4 = request.security(syminfo.tickerid, "240", high[1], lookahead=barmerge.lookahead_on)
+l4 = request.security(syminfo.tickerid, "240", low[1], lookahead=barmerge.lookahead_on)
+hNow = request.security(syminfo.tickerid, "240", high, lookahead=barmerge.lookahead_on)
+e50 = ta.ema(close, 50)
+plot(e50, "EMA 50", color=color.orange)
+atr = ta.atr(14)
+ph = ta.pivothigh(high, 5, 5)
+pl = ta.pivotlow(low, 5, 5)
+if not na(ph)
+    box.new(bar_index - 5, high[5], bar_index + 10, math.max(open[5], close[5]), bgcolor=color.new(color.red, 80), border_color=color.red, text="Resistance")
+if not na(pl)
+    box.new(bar_index - 5, math.min(open[5], close[5]), bar_index + 10, low[5], bgcolor=color.new(color.green, 80), border_color=color.green)
+    label.new(bar_index - 5, low[5], "Support", style=label.style_label_up)
+buy = ta.crossover(close, e50)
+sell = ta.crossunder(close, e50)
+plotshape(buy, "BUY", shape.triangleup, location.belowbar, color.green, text="BUY")
+plotshape(sell, "SELL", shape.triangledown, location.abovebar, color.red, text="SELL")
+sl = buy ? close - 2 * atr : sell ? close + 2 * atr : na
+tp = buy ? close + 4 * atr : sell ? close - 4 * atr : na
+if buy or sell
+    box.new(bar_index, math.max(tp, close), bar_index + 8, math.min(tp, close), bgcolor=color.new(color.green, 70))
+    box.new(bar_index, math.max(sl, close), bar_index + 8, math.min(sl, close), bgcolor=color.new(color.red, 70))
+    line.new(bar_index, sl, bar_index + 8, sl, color=color.red)
+    label.new(bar_index, close, (buy ? "BUY " : "SELL ") + str.tostring(close) + "\nSL " + str.tostring(sl) + "\nTP " + str.tostring(tp))
+if barstate.islast
+    label.new(bar_index, high, "MAX4H " + str.tostring(hNow))
+    label.new(bar_index, low, "LYOUM UP TREND")

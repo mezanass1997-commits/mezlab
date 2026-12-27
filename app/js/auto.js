@@ -2,7 +2,7 @@
 {
   const MB = self.MB, App = self.App, { S, chart, saveSet, POPS } = App, A = App.acts, ny = (t) => t + MB.nyOffset(t), DAY = 1440;
   const L = App.autoList = [['rn', 'Niveaux ronds'], ['ses', 'Sessions (haut et bas)'], ['fvg', 'FVG pas encore remplis'], ['pd', 'Haut et bas d’hier et de la semaine'], ['op', 'Ouvertures 00:00, 8:30 et 9:30'], ['ema', 'EMA 50 et 200'], ['frac', 'Fractals (sommets et creux)']];
-  S.auto = { ...S.auto }; const STEP = { EURUSD: .005, GBPUSD: .005, USDCAD: .005, USDCHF: .005, GBPJPY: .5, XAUUSD: 10, US100: 100, SP500: 50, BTCUSD: 1000 }, BF = '600 11px Inter, system-ui, sans-serif', F0 = '12px Inter, system-ui, sans-serif';
+  S.auto = { ...S.auto }; const STEP = { EURUSD: .005, GBPUSD: .005, USDCAD: .005, USDCHF: .005, GBPJPY: .5, XAUUSD: 10, US100: 100, SP500: 50, BTCUSD: 1000 }, BF = '600 11px "Red Hat Text", system-ui, sans-serif', F0 = '12px "Red Hat Text", system-ui, sans-serif';
   const line = (c, x1, y1, x2, y2, col, w = 1, dash = []) => { c.strokeStyle = col; c.lineWidth = w; c.setLineDash(dash); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); c.setLineDash([]); }, lab = (c, s, x, y, col, al = 'left') => { c.font = BF; c.fillStyle = col; c.textAlign = al; c.fillText(s, x, y); c.font = F0; };
   const DR = {
     rn(c, ch, a, b, main) { let st = STEP[S.sym]; const n = (ch.y1 - ch.y0) / st; if (n > 14) st *= n > 70 ? 10 : 5; const big = st * (n > 14 ? 2 : 5); for (let p = Math.ceil(ch.y0 / st) * st, i = 0; p <= ch.y1 && i < 40; p += st, i++) { const y = ch.Y(p), m = Math.abs(p / big - Math.round(p / big)) < 1e-6; if (y > 0 && y < main) line(c, 0, y, ch.pw, y, m ? 'rgba(212,172,58,.75)' : 'rgba(76,141,255,.4)', m ? 1.5 : 1); } },

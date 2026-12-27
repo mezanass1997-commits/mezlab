@@ -53,7 +53,7 @@
       const sl = pick(-1, RE.sl, /^p?(sl|stop|stoploss|stopprice)$/i), tp = pick(1, RE.tp, /^p?(tp|target|takeprofit|tp1)$/i);
       let en = null;
       for (const nm of Object.keys(S.price)) { if (!RE.entry.test(nm) && nm !== 'message Entrée') continue; let ok = 0; for (const e of ev) { const x = S.price[nm][e.i], a = S.atr[e.i] || Infinity; if (Math.min(Math.abs(x - S.o[e.i]), Math.abs(x - S.c[e.i])) < a * .35) ok++; } const v = ok / ev.length + (/^p?en(try)?$/i.test(nm) ? .1 : 0) - (/^(last|out|x)/i.test(nm) ? .05 : 0); if (ok / ev.length >= .9 && (!en || v > en[1])) en = [nm, v]; }
-      const score = (b === 'p:mb_pos' ? 10 : 0) + p + (sl ? 2 : 0) + (tp ? 1 : 0) + (en ? .2 : 0) + Math.min(.4, ev.length / 1000);
+      const score = (b === 'p:mb_pos' ? 10 : 0) + (+/^b:mz(\d+)_(achat|vente)$/.exec(b || s)?.[1] || 0) * 6 + p + (sl ? 2 : 0) + (tp ? 1 : 0) + (en ? .2 : 0) + Math.min(.4, ev.length / 1000);
       if (!best || score > best.score) best = { buy: b, sell: s, sl: sl ? 'code' : 'atr', slVar: sl, slK: 1.5, tp: tp ? 'code' : 'rr', tpVar: tp, tpK: 2, en: en?.[0] || '', score, n: ev.length };
     }
     if (best) {
@@ -165,13 +165,14 @@
   MB.finer = (list, base, tfMin) => {
     let fix = 0, amb = 0; if (!base || !tfMin || tfMin <= base.step) return { list, fix, amb };
     return { list: list.map((t) => {
-      if (t.x == null || !Number.isFinite(t.sl) || !Number.isFinite(t.tp)) return t; const k = Math.abs(t.e - t.sl), was = Math.abs(t.x - t.tp) < k * .1 ? 'tp' : Math.abs(t.x - t.sl) < k * .1 ? 'sl' : null; if (!was) return t;
-      const a = MB.find(base.t, t.t1), z = MB.find(base.t, t.t1 + tfMin); let first = null, hs = false, ht = false, at = t.t1;
-      for (let i = a; i < z; i++) { const s = t.d > 0 ? base.l[i] <= t.sl : base.h[i] >= t.sl, p = t.d > 0 ? base.h[i] >= t.tp : base.l[i] <= t.tp; hs ||= s; ht ||= p; if (!first && (s || p)) { first = s ? 'sl' : 'tp'; at = base.t[i]; if (s && p) amb++; } }
-      if (!hs || !ht || first === was) return t; fix++; return { ...t, x: t[first], t1: at };
+      const xl = t.cut ? t.cut.l : t.x; if (t.x == null || !Number.isFinite(t.sl) || !Number.isFinite(t.tp)) return t; const k = Math.abs(t.e - t.sl), was = Math.abs(xl - t.tp) < k * .1 ? 'tp' : Math.abs(xl - t.sl) < k * .1 ? 'sl' : null; if (!was) return t;
+      const a = MB.find(base.t, t.t1), z = MB.find(base.t, t.t1 + tfMin); let first = null, hs = false, ht = false, at = t.t1, half = !t.cut || t.cut.t < t.t1; // half : la première partie était déjà sortie
+      for (let i = a; i < z; i++) { const s = t.d > 0 ? base.l[i] <= t.sl : base.h[i] >= t.sl, p = t.d > 0 ? base.h[i] >= t.tp : base.l[i] <= t.tp; hs ||= s; ht ||= p; if (!half && !first && !s && (t.d > 0 ? base.h[i] >= t.cut.p : base.l[i] <= t.cut.p)) half = true; if (!first && (s || p)) { first = s ? 'sl' : 'tp'; at = base.t[i]; if (s && p) amb++; } }
+      if (first === 'sl' && !half) { fix++; const { cut, ...q } = t; void cut; return { ...q, x: t.sl, t1: at }; } // le SL est venu avant le premier TP
+      if (!hs || !ht || first === was) return t; fix++; return { ...t, x: t.cut ? t.cut.w * t.cut.p + (1 - t.cut.w) * t[first] : t[first], t1: at };
     }), fix, amb };
   };
-  MB.fromStrategy = (list0, cost, base, tfMin) => { const F = MB.finer(list0, base, tfMin), list = F.list, spr = spreadOf(cost, base), at = (t) => base ? spr(MB.find(base.t, t.d > 0 ? t.t0 : t.t1)) : spr(0); let spS = 0, spN = 0, swR = 0, swN = 0; const o = { amb: F.amb, fix: F.fix, bad: 0, skip: 0, trades: list.map((t) => { const o = { ...t, how: 'ouvert' }; if (t.x != null) { const c = at(t), sw = cost.swap ? MB.swapOf(cost.sym, t.d, t.e, t.t0, t.t1, cost.swap) : 0, p = (t.x - t.e) * t.d - c - (cost.com || 0) - sw, k = Math.abs(t.e - t.sl); if (sw) { o.sw = sw; swN++; if (k > 0) swR += sw / k; } spS += c; spN++; o.p = p; o.r = k > 0 ? p / k : NaN; o.pc = p / t.e * 100; const q = (t.x - t.e) * t.d, z = (t.tp - t.e) * t.d; o.how = k > 0 && Math.abs(q + k) < k * .15 ? 'SL' : z > 0 && Math.abs(q - z) < z * .1 ? 'TP' : 'code'; } return o; }).sort((a, b) => a.t0 - b.t0) }; o.sp = spN ? spS / spN : 0; o.swR = swR; o.swN = swN; return o; };
+  MB.fromStrategy = (list0, cost, base, tfMin) => { const F = MB.finer(list0, base, tfMin), list = F.list, spr = spreadOf(cost, base), at = (t) => base ? spr(MB.find(base.t, t.d > 0 ? t.t0 : t.t1)) : spr(0); let spS = 0, spN = 0, swR = 0, swN = 0; const o = { amb: F.amb, fix: F.fix, bad: 0, skip: 0, trades: list.map((t) => { const o = { ...t, how: 'ouvert' }; if (t.x != null) { const c = at(t), sw = cost.swap ? MB.swapOf(cost.sym, t.d, t.e, t.t0, t.t1, cost.swap) : 0, p = (t.x - t.e) * t.d - c - (cost.com || 0) - sw, k = Math.abs(t.e - t.sl); if (sw) { o.sw = sw; swN++; if (k > 0) swR += sw / k; } spS += c; spN++; o.p = p; o.r = k > 0 ? p / k : NaN; o.pc = p / t.e * 100; const q = (t.x - t.e) * t.d, z = (t.tp - t.e) * t.d; o.how = t.cut ? 'partiel' : k > 0 && Math.abs(q + k) < k * .15 ? 'SL' : z > 0 && Math.abs(q - z) < z * .1 ? 'TP' : 'code'; } return o; }).sort((a, b) => a.t0 - b.t0) }; o.sp = spN ? spS / spN : 0; o.swR = swR; o.swN = swN; return o; };
   // résumé par périodes, pour l'optimisation : cuts = [début, coupure, ..., fin]
   MB.segs = (trades, cuts) => { const o = [], T = trades.filter((t) => t.x != null); let h = 0; for (const t of T) h = (h * 31 + t.t0 + Math.round((t.r || t.pc || 0) * 1000)) % 1e9; for (let i = 0; i + 1 < cuts.length; i++) { const s = MB.stats(T.filter((t) => t.t0 >= cuts[i] && t.t0 < cuts[i + 1])); o.push({ n: s.n, net: s.net, dd: s.dd, pf: s.pf, wr: s.wr, ls: s.ls, unit: s.unit }); } return { s: o, h }; };
   // ---- statistiques

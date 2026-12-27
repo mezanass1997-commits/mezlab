@@ -5,13 +5,15 @@
   // note d'un résultat : assez de trades, bon gain par rapport au plus gros creux. goal : eq (équilibre), net (gain), dd (creux plus petit)
   MB.fit = (s, n0, goal) => {
     if (!s || !s.n) return -9; const q = Math.min(1, s.n / Math.max(12, n0 * .35)), k = s.unit === 'R' ? 1 : .35;
-    if (s.net <= 0) return s.net / (s.dd + 3 * k) * (2 - q);
+    if (s.net <= 0) { const L = (-s.net + s.dd * .25) / k * (2 - q); return -8.9 * L / (L + 60); } // en perte : plus la perte ou le creux est grand, plus la note baisse
     return (goal === 'net' ? s.net / (6 * k) * Math.min(1, 12 * k / (s.dd + 1e-9) + .5) : goal === 'dd' ? Math.sqrt(s.net / k) * 3 / (s.dd / k + 2) : s.net / (s.dd + 3 * k)) * q;
   };
   // les deux moitiés de la période de recherche doivent marcher toutes les deux
   MB.note = (S, B, goal) => { const all = S[0], h1 = S[1], h2 = S[2]; return .5 * MB.fit(all, B[0].n, goal) + .5 * Math.min(MB.fit(h1, B[1].n, goal), MB.fit(h2, B[2].n, goal)); };
   MB.cuts = (from, to) => { const c = Math.round(from + (to - from) * .7), h = Math.round(from + (to - from) * .35); return { c, h, L: [[from, c], [from, h], [h, c], [c, to], [from, to]] }; }; // recherche, moitié 1, moitié 2, jamais vu, tout
-  MB.segL = (trades, L) => { const T = trades.filter((t) => t.x != null); let h = 0; for (const t of T) h = (h * 31 + t.t0 % 9973 + Math.round((t.r || t.pc || 0) * 1000)) % 1e9; return { h, s: L.map(([a, b]) => { const s = MB.stats(T.filter((t) => t.t0 >= a && t.t0 < b)); return { n: s.n, net: s.net, dd: s.dd, pf: s.pf, wr: s.wr, ls: s.ls, unit: s.unit }; }) }; };
+  // gain total comparé à ce que le hasard seul peut donner : au-dessus de 2, il est difficile à expliquer par la chance
+  MB.tstat = (T, s) => { let q = 0; for (const t of T) q += MB.val(t, s.unit) ** 2; return s.n > 1 ? s.net / Math.sqrt(Math.max(1e-9, q - s.net * s.net / s.n)) : 0; };
+  MB.segL = (trades, L) => { const T = trades.filter((t) => t.x != null); let h = 0; for (const t of T) h = (h * 31 + t.t0 % 9973 + Math.round((t.r || t.pc || 0) * 1000)) % 1e9; return { h, s: L.map(([a, b]) => { const X = T.filter((t) => t.t0 >= a && t.t0 < b), s = MB.stats(X); return { n: s.n, net: s.net, dd: s.dd, pf: s.pf, wr: s.wr, ls: s.ls, unit: s.unit, t: MB.tstat(X, s) }; }) }; };
   // ce qu'on essaie autour d'un réglage
   MB.moves = (cfg) => {
     // dès qu'on change un réglage, la sortie du code (qui suit son ancien SL / TP) n'est plus utilisée

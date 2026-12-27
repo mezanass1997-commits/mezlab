@@ -18,7 +18,7 @@
   S.set = (col, id, data) => { const v = { ...clone(data), at: S.now() }; delete v._s; S.c[col] = { ...S.c[col], [id]: v }; put(col + '/' + id, v); if (gone[col + '/' + id]) { delete gone[col + '/' + id]; del('gone/' + col + '/' + id); } push(col, id); tell(col, id); return v; };
   S.del = (col, id) => { const o = { ...S.c[col] }; delete o[id]; S.c[col] = o; const k = col + '/' + id; del(k); if (S.cloud || db) { gone[k] = S.now(); put('gone/' + k, gone[k]); } push(col, id); tell(col, id); };
   // ---- trades d'un backtest : trop longs pour un seul document, donc en plusieurs parties
-  const HOW = ['ouvert', 'SL', 'TP', 'BE', 'code', 'signal inverse', 'week-end', 'fermé', 'trailing'], r3 = (x, n = 1e3) => Number.isFinite(x) ? Math.round(x * n) / n : null;
+  const HOW = ['ouvert', 'SL', 'TP', 'BE', 'code', 'signal inverse', 'week-end', 'fermé', 'trailing', 'partiel'], r3 = (x, n = 1e3) => Number.isFinite(x) ? Math.round(x * n) / n : null;
   S.pack = (T) => { const o = []; for (const t of T) o.push(Math.round(t.t0), t.t1 == null ? null : Math.round(t.t1 - t.t0), t.d, r3(t.e, 1e6), r3(t.sl, 1e6), r3(t.tp, 1e6), t.x == null ? null : r3(t.x, 1e6), r3(t.r), r3(t.pc, 1e4), Math.max(0, HOW.indexOf(t.how)), r3(t.usd, 100)); return o; };
   S.unpack = (o) => { const T = []; for (let i = 0; i + 10 < o.length; i += 11) { const [t0, du, d, e, sl, tp, x, r, pc, h, usd] = o.slice(i, i + 11); T.push({ t0, t1: du == null ? null : t0 + du, d, e, sl: sl ?? NaN, tp: tp ?? NaN, x, r: r ?? NaN, pc, how: HOW[h], p: x == null ? undefined : Number.isFinite(r) && Number.isFinite(sl) ? r * Math.abs(e - sl) : (x - e) * d, usd }); } return T; };
   // meta.sg : les signaux du backtest, dans un document à part, pour changer le RR sans relancer le code

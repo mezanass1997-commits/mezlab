@@ -1,0 +1,41 @@
+//@version=5
+indicator("Mez Test - Breakout + Trend", overlay=true, max_labels_count=500)
+
+// ---- Paramètres
+emaLen = input.int(200, "EMA trend", minval=20, step=10, group="Entrée")
+rngLen = input.int(20, "Bougies du range", minval=5, step=5, group="Entrée")
+slK    = input.float(2.0, "SL (x ATR)", minval=0.5, step=0.25, group="Sortie")
+rr     = input.float(2.0, "RR", minval=0.5, step=0.5, group="Sortie")
+
+// ---- Calcul
+ema = ta.ema(close, emaLen)
+atr = ta.atr(14)
+hh  = ta.highest(high, rngLen)[1]
+ll  = ta.lowest(low, rngLen)[1]
+
+// ---- Un seul trade à la fois
+var int   pos = 0
+var float sl  = na
+var float tp  = na
+if pos != 0
+    bool fini = pos == 1 ? (low <= sl or high >= tp) : (high >= sl or low <= tp)
+    if fini
+        pos := 0
+
+buy  = barstate.isconfirmed and pos == 0 and close > hh and close > ema
+sell = barstate.isconfirmed and pos == 0 and close < ll and close < ema
+
+if buy or sell
+    pos := buy ? 1 : -1
+    sl  := close - pos * slK * atr
+    tp  := close + pos * slK * atr * rr
+
+// ---- Dessin
+plot(ema, "EMA", color=color.orange)
+plot(pos != 0 ? sl : na, "SL", color=color.red, style=plot.style_linebr)
+plot(pos != 0 ? tp : na, "TP", color=color.green, style=plot.style_linebr)
+plotshape(buy, "BUY", shape.labelup, location.belowbar, color.green, text="BUY", textcolor=color.white)
+plotshape(sell, "SELL", shape.labeldown, location.abovebar, color.red, text="SELL", textcolor=color.white)
+
+alertcondition(buy, "BUY", "Mez Test : BUY")
+alertcondition(sell, "SELL", "Mez Test : SELL")

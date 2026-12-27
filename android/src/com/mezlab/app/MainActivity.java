@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
         return true;
       }
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-        if (r.isForMainFrame()) v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='background:#0c1019;color:#e8ecf4;font:17px sans-serif;display:grid;place-content:center;height:90vh;text-align:center'><p>Pas de connexion internet.</p><p><a style='color:#06e49d' href='" + url + "'>Réessayer</a></p>", "text/html", "utf-8", null);
+        if (r.isForMainFrame()) v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='background:#121214;color:#f5f5f3;font:17px sans-serif;display:grid;place-content:center;height:90vh;text-align:center'><p>Pas de connexion internet.</p><p><a style='color:#fff' href='" + url + "'>Réessayer</a></p>", "text/html", "utf-8", null);
       }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; } // mémoire pleine : on repart
     });

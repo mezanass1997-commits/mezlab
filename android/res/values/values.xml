@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="url">@URL@</string>
-  <color name="logo">#0c1019</color>
-  <color name="fond">#0c1019</color>
+  <color name="logo">#17171a</color>
+  <color name="fond">#121214</color>
   <style name="App" parent="android:Theme.Material.NoActionBar">
     <item name="android:windowBackground">@color/logo</item>
     <item name="android:statusBarColor">@color/fond</item>
