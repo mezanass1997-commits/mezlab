@@ -23,6 +23,8 @@
     <h1><button type="button" class="b sym" data-pop="sym" id="bSym"><span id="symName">US100</span><i class="i dn"></i></button></h1>
     <div class="tfs pc" id="tfs" role="group" aria-label="Timeframe"></div>
     <button type="button" class="b tel" data-pop="tf"><span id="tfName">5m</span><i class="i dn"></i></button>
+    <button type="button" class="b ic pc" data-pop="ctype" title="Type de chart" aria-label="Type de chart"><span data-ti></span></button>
+    <button type="button" class="b ic pc" data-pop="grid" title="Plusieurs charts" aria-label="Plusieurs charts"><span data-gi></span></button>
     <span class="sep pc"></span>
     <button type="button" class="b pc" data-pop="tools" title="Outils de dessin"><i class="i brush"></i>Outils<i class="i dn"></i></button>
     <button type="button" class="b tel" data-act="inOpen" title="Indicateurs" aria-label="Indicateurs"><i class="i ind"></i></button>
@@ -44,18 +46,20 @@
 
   <div class="wk" id="wk">
   <main class="mid">
-    <div id="chart"></div>
+    <div id="grid"><div id="main">
+      <div id="chart"></div>
+      <div id="legend" aria-live="off"></div>
+      <button type="button" id="indN" data-act="inOpen" title="Mes indicateurs" hidden></button>
+      <div id="tp" role="group" aria-label="Ordre direct"><button type="button" class="red" data-act="quick" data-d="-1"><small>SELL</small><b id="tpS"></b></button><button type="button" class="buy" data-act="quick" data-d="1"><small>BUY</small><b id="tpB"></b></button><button type="button" id="tpC" data-act="closeAll" hidden><small>FERMER</small><b id="tpR"></b></button></div>
+      <div id="tinfo" hidden></div>
+      <div id="ptable" hidden></div>
+      <button type="button" id="clast" data-act="cLast" aria-label="Aller à la dernière bougie" title="Dernière bougie" hidden><i class="i rt"></i></button>
+      <button type="button" class="b line" id="gmin" data-act="gMax" hidden>Voir tous les charts</button>
+    </div></div>
     <div id="tbar" class="pc" role="toolbar" aria-label="Outils de dessin" aria-orientation="vertical"></div>
-    <div id="chart2"></div>
-    <div id="two" hidden></div>
     <div id="hint" hidden></div>
     <div id="dsel" hidden></div>
     <button type="button" class="b line ic" id="unfull" data-act="full" aria-label="Quitter le plein écran" hidden><i class="i x"></i></button>
-    <div id="legend" aria-live="off"></div>
-    <button type="button" id="indN" data-act="inOpen" title="Mes indicateurs" hidden></button>
-    <div id="tp" role="group" aria-label="Ordre direct"><button type="button" class="red" data-act="quick" data-d="-1"><small>SELL</small><b id="tpS"></b></button><button type="button" class="buy" data-act="quick" data-d="1"><small>BUY</small><b id="tpB"></b></button><button type="button" id="tpC" data-act="closeAll" hidden><small>FERMER</small><b id="tpR"></b></button></div>
-    <div id="tinfo" hidden></div>
-    <div id="ptable" hidden></div>
     <div id="busy" hidden role="status"><div class="txt"><span id="busyT"></span><button type="button" class="b line" id="stop">Arrêter</button></div><div class="track"><div id="busyB"></div></div></div>
   </main>
 
@@ -185,6 +189,7 @@
 <script src="js/session.js"></script>
 <script src="js/journal.js"></script>
 <script src="js/auto.js"></script>
+<script src="js/vue.js"></script>
 <script src="js/labo.js"></script>
 <script src="js/mix.js"></script>
 <script src="js/rr.js"></script>

@@ -8,7 +8,7 @@
   class View {
     constructor(c) { this.c = c; }
     async load(F, sym, tf, T) {
-      this.restore(); this.F = F; this.sym = sym; this.tf = tf; this.w = tfMin(tf); this.fine = +tf < 5 || (this.c === chart && stepMin() < 5) ? '1' : '5'; this.b0 = this.b1 = null; await this.base(T);
+      this.restore(); this.F = F; this.sym = sym; this.tf = tf; this.w = tfMin(tf); this.fine = +tf < 5 || stepMin() < 5 || T % 5 ? '1' : '5'; this.b0 = this.b1 = null; await this.base(T);
     }
     async base(T) { // bougies fines autour du replay : elles font avancer les ordres et la bougie en cours
       const m = info(this.sym), span = this.fine === '1' ? 40 : 200, a = Math.max(m.from, T - (this.tf === 'D' || +this.tf > 60 ? 6 : 3) * 1440), b = Math.min(m.to + 1, T + span * 1440);
@@ -48,12 +48,12 @@
     X.b = new MB.Broker(ses ? { ...ses.b, undo: [] } : { bal: o.bal || S.acc, start: o.bal || S.acc, risk: o.risk || S.risk, base: o.base || 'cur', spread: MB.MARKETS[sym].spread });
     X.b.swapOf = (p, t) => MB.swapOf(p.sym, p.d, p.e, p.t0, t, App.swapOf(p.sym));
     if (ses) { for (const q of [...X.b.trades, ...X.b.pos, ...X.b.orders]) q.sym ||= X.main; for (const t of X.b.trades) if (t.tp == null) t.tp = NaN; }
-    X.prev = App.R?.kind ? null : App.R; X.on = true; App.app.dataset.replay = '1'; App.tab = 'acc'; chart.hideDate = X.hide; chart.sel = null; App.legendTrade(null); if (App.app.dataset.page !== 'chart') App.page('chart');
-    await V.load(App.bars, S.sym, S.tf, T); X.T = T; for (const q of used()) await feed(q, T).catch(() => {}); setSp(); result(); App.overlay(); go(T, true, true); chart.bw = Math.max(chart.bw, phone() ? 6 : 7); chart.right = chart.d.t.length + chart.pw / chart.bw * .18; chart.auto = true; chart.draw(); await two.sync(); ui(); if (X.keep) save(true); App.replayOn?.(true);
+    X.prev = App.R?.kind ? null : App.R; for (const c of [chart, ...G.L.map((q) => q.c)]) { c.wait = true; c.draw(true); } X.on = true; App.app.dataset.replay = '1'; App.tab = 'acc'; chart.hideDate = X.hide; chart.sel = null; App.legendTrade(null); if (App.app.dataset.page !== 'chart') App.page('chart');
+    await V.load(App.bars, S.sym, S.tf, T); X.T = T; for (const q of used()) await feed(q, T).catch(() => {}); setSp(); result(); App.overlay(); await go(T, true, true); chart.wait = false; chart.bw = Math.max(chart.bw, phone() ? 6 : 7); chart.right = chart.d.t.length + chart.pw / chart.bw * .18; chart.auto = true; chart.draw(); await two.sync(); ui(); if (X.keep) save(true); App.replayOn?.(true);
   }
   X.start = start;
   function stop(quiet) {
-    if (!X.on) return; pause(); save(true); X.on = false; X.draft = null; if (S.sym !== V.sym) V.old = null; chart.extra = chart.soft = null; delete App.app.dataset.replay; chart.hideDate = false; V.leave(); App.ind.stop(); App.R = X.prev; chart.setOverlay(null); chart.setTrades([]); App.overlay(); App.chip(); two.sync(); if (chart.d) App.legend(chart.d.t.length - 1, chart.d); closePop(); if (App.R) App.render(); else App.openRes(false); if (+S.tf < 5) App.loadBars(); App.replayOn?.(false);
+    if (!X.on) return; pause(); save(true); X.on = false; chart.wait = false; X.draft = null; if (S.sym !== V.sym) V.old = null; chart.extra = chart.soft = null; delete App.app.dataset.replay; chart.hideDate = false; V.leave(); App.ind.stop(); App.R = X.prev; chart.setOverlay(null); chart.setTrades([]); App.overlay(); App.chip(); two.sync(); if (chart.d) App.legend(chart.d.t.length - 1, chart.d); closePop(); if (App.R) App.render(); else App.openRes(false); if (+S.tf < 5) App.loadBars(); App.replayOn?.(false);
     if (!quiet && (X.keep || X.b.trades.length + X.b.pos.length + X.b.orders.length)) toast('Session enregistrée. Tu la retrouves dans Sessions.');
   }
   X.stop = stop;
@@ -88,7 +88,8 @@
   const say = (e) => { const s = e.sym && X.syms.length > 1 ? e.sym + ', ' : e.t?.sym && X.syms.length > 1 ? e.t.sym + ', ' : ''; if (e.k === 'open') toast(`${s}${side(e.d)} ${NAMES[e.type]} rempli à ${fs(e.sym || S.sym, e.e)}.`); if (e.k === 'close') toast(`${s}${e.t.how === 'TP' ? 'TP touché' : e.t.how === 'BE' ? 'Sortie au break-even' : e.t.how === 'SL' ? 'SL touché' : e.t.how === 'trailing' ? 'Trailing stop touché' : 'Trade fermé'} : ${sg(e.t.r, 2, 'R') || '0R'}, ${sg(e.t.usd, 0, ' $') || '0 $'}.`); if (e.k === 'be') toast('SL remonté à l’entrée.'); if (e.k === 'pt') toast(`TP partiel : ${nb((e.q || .5) * 100)} % fermés à ${sg(e.r, 2, 'R')}.`); };
   // avance ou recule jusqu'à T. until(événement) = true : on s'arrête à cette bougie. Retourne true si l'événement est arrivé
   async function go(T, follow, quiet, until) {
-    if (busy || X.wait || !chart.d || V.sym !== S.sym || V.tf !== S.tf) return; const m = info(S.sym), act = X.b.pos.length + X.b.orders.length, stop = X.end && X.T < X.end ? Math.min(X.end, m.to + 1) : m.to + 1; T = Math.min(T, stop, act && T > X.T ? X.T + (V.fine === '1' ? 36 : 190) * 1440 : Infinity); let hit = false;
+    if (busy || X.wait || !chart.d || V.sym !== S.sym || V.tf !== S.tf) return; if (T % 5 && V.fine === '5') { V.fine = '1'; V.B = null; } // une heure comme 14:37 : il faut les bougies de 1 minute, sinon la bougie de 5 minutes montre 3 minutes de trop
+    const m = info(S.sym), act = X.b.pos.length + X.b.orders.length, stop = X.end && X.T < X.end ? Math.min(X.end, m.to + 1) : m.to + 1; T = Math.min(T, stop, act && T > X.T ? X.T + (V.fine === '1' ? 36 : 190) * 1440 : Infinity); let hit = false;
     if (V.need(T) || used().some((q) => short(q, T)) || (+S.tf < 5 && T > V.F.t.at(-1) - 1440 && V.F.t.at(-1) < m.to - 1440) || (+S.tf < 5 && T < V.F.t[0] + 1440 && V.F.t[0] > m.from + 1440)) {
       busy = true; try { const from = act ? Math.min(X.T, T) : T; if (+S.tf < 5 && (T > V.F.t.at(-1) - 1440 || T < V.F.t[0] + 1440)) { X.want = T; await App.loadBars(true); X.want = null; } if (V.need(T)) await V.base(from); if (T > V.b1) T = V.b1; for (const q of used()) if (short(q, T)) await feed(q, from); } finally { busy = false; X.want = null; } if (!X.on) return;
     }
@@ -97,7 +98,7 @@
       const L = [V, ...used().map((q) => feeds[q]).filter(Boolean)].map((q) => ({ q, B: q.B, i: MB.find(q.B.t, X.T) }));
       for (;;) { // toutes les bougies fines, dans l'ordre du temps, marché par marché
         let b = null; for (const z of L) if (z.i < z.B.t.length && z.B.t[z.i] < T && (!b || z.B.t[z.i] < b.B.t[b.i])) b = z; if (!b) break;
-        const { B, i, q } = b, t2 = B.t[i] + q.step; b.i++; if (B.s) { X.b.sps[q.sym] = B.s[i]; if (q === V) X.b.spread = B.s[i]; }
+        const { B, i, q } = b, t2 = B.t[i] + q.step; b.i++; if (q === V && App.alerts?.(B.l[i], B.h[i], t2)) { hit = true; T = t2; } if (B.s) { X.b.sps[q.sym] = B.s[i]; if (q === V) X.b.spread = B.s[i]; }
         for (const e of X.b.bar({ t: B.t[i], o: B.o[i], h: B.h[i], l: B.l[i], c: B.c[i] }, t2, A.fri != null && X.b.pos.length ? MB.nextFriday(Math.max(...X.b.pos.map((p) => p.t0)), A.fri) : null, q.sym)) { ev.push(e); if (until?.(e)) { hit = true; T = t2; } }
         if (hit) break;
       }
@@ -153,7 +154,7 @@
   const A = App.acts;
   A.rPick = () => { closePop(); X.pick = true; toast('Touche la bougie où le replay doit commencer.', 8000); };
   X.tap = (x) => { if (!X.pick) return false; X.pick = false; $('toast').hidden = true; const i = Math.max(0, Math.min(chart.d.t.length - 1, Math.round(chart.I(x)))); X.picked(chart.d.t[i] + tfMin(S.tf)); return true; };
-  A.rHide = (b) => { X.hide = !X.hide; b.setAttribute('aria-checked', X.hide); if (X.on) { chart.hideDate = X.hide; two.c && (two.c.hideDate = X.hide); chart.draw(); save(); if (App.resOn()) App.render(); } };
+  A.rHide = (b) => { X.hide = !X.hide; b.setAttribute('aria-checked', X.hide); if (X.on) { chart.hideDate = X.hide; for (const q of G.L) { q.c.hideDate = X.hide; q.c.draw(); } chart.draw(); save(); if (App.resOn()) App.render(); } };
   A.rPlay = play; A.rNext = () => { pause(); next(); }; A.rPrev = prev; A.rStop = () => stop(); X.pause = pause; A.rSession = () => { closePop(); nextSession(); };
   A.rAccount = () => { closePop(); App.tab = 'acc'; App.openRes(!App.resOn()); }; A.rRules = () => { App.openStrat?.('replay', 'rules'); };
   A.quick = (b) => { if (!X.on || !chart.d) return; const keep = X.draft; X.draft = null; setup('market', +b.dataset.d); const q = X.draft; X.draft = keep; if (App.quickRisk) q.risk = App.quickRisk(); if (place(q)) toast(`${side(q.d)} à ${f(X.b.pos.at(-1)?.e ?? q.price)}. SL et TP posés à 1,5 et 3 ATR : déplace leurs lignes si tu veux.`, 6000); };
@@ -163,24 +164,53 @@
   const cp = App.closePop; App.closed = () => { if (!App.re && X.draft && !document.getElementById('oGo') && !X.hold) { X.draft = null; chart.extra = null; chart.draw(); } }; void cp;
   App.key = (e) => { if (!X.on || App.app.dataset.page !== 'chart' || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (App.shortcut?.(e)) return; if (e.key === ' ' && (e.ctrlKey || e.shiftKey)) { e.preventDefault(); A.rNext(); } else if (e.key === ' ') { e.preventDefault(); play(); } else if (e.key === '.' || (e.key === 'ArrowRight' && e.shiftKey)) A.rNext(); else if (e.key === ',' || (e.key === 'ArrowLeft' && e.shiftKey)) prev(); };
 
-  // ---- deuxième chart
-  const two = App.two = { c: null, v: null };
-  two.sync = async () => {
-    two.lead = 1;
-    const on = !!S.two, mid = document.querySelector('.mid'); mid.classList.toggle('two', on); $('two').hidden = !on; if (!on) { chart.size(); return; }
-    if (!two.c) { two.c = new MB.Chart($('chart2'), { view: () => { if (two.lead === 2 && two.c.d) link(two.c, chart); } }); two.v = new View(two.c); App.ixLayer(two.c); }
-    const { sym, tf } = S.two, m = info(sym); two.c.setTheme(App.theme()); two.c.tz = S.tz; two.c.hideDate = X.on && X.hide; two.c.dec = MB.MARKETS[sym].dec;
-    $('two').innerHTML = `<select id="tSym" aria-label="Marché du 2e chart">${Object.keys(MB.MARKETS).map((k) => `<option${k === sym ? ' selected' : ''}>${k}</option>`).join('')}</select><select id="tTf" aria-label="Timeframe du 2e chart">${MB.TFS.map(([k, n]) => `<option value="${k}"${k === tf ? ' selected' : ''}>${n}</option>`).join('')}</select><button type="button" class="b ic" data-act="two" aria-label="Fermer le 2e chart"><i class="i x"></i></button>`;
-    const key = sym + tf, T = X.on ? X.T : m.to, small = +tf < 5 && tf !== 'D', from = small ? Math.max(m.from, T - 150 * 1440) : m.from, n = two.n = (two.n || 0) + 1;
-    if (two.key !== key || (small && T < two.from + 20 * 1440)) { const d = await rpc(0, { op: 'bars', sym, tf, years: m.years, from, to: small ? Math.min(m.to + 1, T + 120 * 1440) : m.to + 1 }); if (n !== two.n) return; two.key = key; two.from = from; two.F = d; two.v.old = null; two.c.set(d, tfMin(tf), MB.MARKETS[sym].dec); }
-    if (X.on) { await two.v.load(two.F, sym, tf, X.T); two.show(); } else if (two.v.F) two.v.leave(); two.c.bw = tf === S.tf ? chart.bw : two.c.bw; two.c.size(); chart.size(); link(chart, two.c);
+  // ---- plusieurs charts, comme sur TradingView. Le chart principal prend la place « active » ; les autres sont des vues avec leur marché et leur timeframe
+  // S.grid = { id : disposition, act : place active, cells : [{ sym, tf }], sync : { sym, tf, cross, time }, ix : indicateurs partout }. r2,3 = rangées de 2 puis 3 charts ; c1,2 = colonnes
+  const GRIDS = App.GRIDS = [[1, ['r1']], [2, ['r2', 'r1,1']], [3, ['r3', 'r1,1,1', 'c1,2', 'c2,1', 'r1,2', 'r2,1']], [4, ['r2,2', 'r1,1,1,1', 'r4', 'c1,3', 'c3,1', 'r1,3', 'r3,1', 'c1,1,2', 'c2,1,1']], [5, ['r2,3', 'r3,2', 'r5', 'c1,4', 'c4,1', 'r1,4', 'r4,1', 'r1,2,2', 'c1,2,2']], [6, ['r3,3', 'r2,2,2', 'r6', 'r2,4', 'r4,2']], [7, ['r3,4', 'r4,3', 'c1,3,3']], [8, ['r4,4', 'r2,2,2,2', 'r8']], [9, ['r3,3,3', 'r4,5']], [10, ['r5,5', 'r2,2,2,2,2']], [12, ['r4,4,4', 'r3,3,3,3', 'r6,6']], [14, ['r7,7']], [16, ['r4,4,4,4', 'r8,8']]];
+  const rects = App.gridRects = (id, turn) => { const L = id.slice(1).split(',').map(Number), row = (id[0] === 'r') !== !!turn, R = []; L.forEach((n, a) => { for (let b = 0; b < n; b++) { const q = [b / n, a / L.length, 1 / n, 1 / L.length]; R.push(row ? q : [q[1], q[0], q[3], q[2]]); } }); return R; };
+  const G = App.grid = { L: [], lead: null, max: false }, sizeOf = (id) => id.slice(1).split(',').reduce((a, b) => a + +b, 0), ctx = () => ({ sym: S.sym, tf: S.tf });
+  App.gridFix = () => { // remet des réglages propres, et reprend l'ancien « 2 charts »
+    let g = S.grid; if (!g?.id || !GRIDS.some((q) => q[1].includes(g.id))) g = S.two ? { id: 'r2', act: 0, cells: [ctx(), { ...S.two }] } : { id: 'r1', act: 0, cells: [ctx()] }; S.two = null; const n = sizeOf(g.id), D = [['US100', 'SP500', 'XAUUSD', 'EURUSD', 'GBPUSD', 'BTCUSD', 'GBPJPY', 'USDCAD', 'USDCHF'], ['15', '60', '240', '5', 'D', '30', '1', '3']], near = { US100: 'SP500', SP500: 'US100', EURUSD: 'GBPUSD', GBPUSD: 'EURUSD' };
+    const C = (g.cells || []).filter((q) => q && MB.MARKETS[q.sym] && TFN[q.tf]).slice(0, Math.max(n, 1)); while (C.length < n) { const k = C.length; C.push(k === 1 && near[S.sym] ? { sym: near[S.sym], tf: S.tf } : { sym: S.sym, tf: D[1].find((z) => !C.some((q) => q.sym === S.sym && q.tf === z)) || S.tf }); }
+    S.grid = { id: g.id, act: Math.min(n - 1, g.act || 0), cells: C, sync: { sym: false, tf: false, cross: true, time: true, ...g.sync }, ix: g.ix !== false }; S.grid.cells[S.grid.act] = ctx();
   };
-  two.show = () => { if (!S.two || !X.on || !two.v?.B) return; if (two.v.need(X.T)) { if (!two.wait) { two.wait = true; two.v.base(X.T).then(() => { two.wait = false; two.show(); }); } return; } two.lead = 1; two.v.show(X.T, false); link(chart, two.c); };
-  for (const [id, n] of [['chart', 1], ['chart2', 2]]) for (const ev of ['pointerdown', 'wheel']) $(id).addEventListener(ev, () => { two.lead = n; }, { capture: true, passive: true });
-  let linking = false; function link(a, b) { if (linking || !S.two || !a?.d || !b?.d || !b.W) return; linking = true; const n = a.d.t.length, i = Math.min(n - 1, Math.floor(a.right)), r = b.indexOf(a.timeAt(Math.max(0, i))) + (a.right - i); if (Math.abs(r - b.right) > .02 || (a.tf === b.tf && a.bw !== b.bw)) { b.right = r; if (a.tf === b.tf) b.bw = a.bw; b.draw(); } linking = false; }
-  let lf = 0; App.linked = () => { if (S.two && two.c && two.lead !== 2 && !lf) lf = requestAnimationFrame(() => { lf = 0; link(chart, two.c); }); };
-  A.two = () => { S.two = S.two ? null : { sym: S.sym === 'US100' ? 'SP500' : S.sym === 'SP500' ? 'US100' : S.sym, tf: S.sym === 'US100' || S.sym === 'SP500' ? S.tf : S.tf === '15' ? '60' : '15' }; App.saveSet(); closePop(); two.sync(); };
-  document.addEventListener('change', (e) => { if (e.target.id === 'tSym') S.two.sym = e.target.value; else if (e.target.id === 'tTf') S.two.tf = e.target.value; else return; App.saveSet(); two.sync(); });
-  App.barsReady = () => { if (S.two && !X.on) two.sync(); };
+  const cell = (i) => S.grid.cells[i], turned = App.gridTurn = (id) => phone() && innerHeight > innerWidth && (id === 'r2' || rects(id).some((q) => q[2] < .49)), setRect = (el, [x, y, w, h]) => { const g = 1.5; el.style.left = `calc(${x * 100}% + ${x > 0 ? g : 0}px)`; el.style.top = `calc(${y * 100}% + ${y > 0 ? g : 0}px)`; el.style.width = `calc(${w * 100}% - ${(x > 0 ? g : 0) + (x + w < .999 ? g : 0)}px)`; el.style.height = `calc(${h * 100}% - ${(y > 0 ? g : 0) + (y + h < .999 ? g : 0)}px)`; };
+  function lay() { // place chaque chart
+    const g = S.grid, n = sizeOf(g.id), one = n < 2 || G.max, R = rects(g.id, turned(g.id)), box = $('grid'); box.classList.toggle('many', !one); setRect($('main'), one ? [0, 0, 1, 1] : R[g.act]); const free = R.map((_, i) => i).filter((i) => i !== g.act && !one && App.ixLayer), used = new Set(G.L.filter((q) => free.includes(q.i)).map((q) => q.i));
+    for (const q of G.L) if (!free.includes(q.i)) q.i = -1; for (const i of free) if (!used.has(i)) { const q = G.L.find((z) => z.i < 0) || G.L[G.L.push(make()) - 1]; q.i = i; } for (const q of [...G.L]) { if (q.i < 0) { q.el.remove(); G.L = G.L.filter((z) => z !== q); continue; } setRect(q.el, R[q.i]); q.el.classList.toggle('sml', R[q.i][2] < .3 || R[q.i][3] < .3); }
+    chart.size(); for (const q of G.L) q.c.size();
+  }
+  let serial = 0; function make() { // un chart de plus
+    const el = document.createElement('div'); el.className = 'gc'; el.innerHTML = '<div class="gcv"></div><div class="gh"></div>'; $('grid').append(el); const q = { el, i: -1, id: ++serial };
+    q.c = new MB.Chart(el.firstChild, { view: (a) => { if (G.lead === q.c) spread(q.c); if (a < 40 && q.F && !X.on && !S.grid.sync.time && q.from > info(q.sym).from && !q.busy) fill(q, true); }, tap: () => { G.active(q.i); return true; }, cross: (t) => ghost(q.c, t) }); q.c.who = () => q.i >= 0 && S.grid.ix ? cell(q.i) : null; q.c.uid = q.id; q.v = new View(q.c); App.ixLayer(q.c); q.D = new MB.Draw(q.c); q.c.layers.push({ over: (c) => orders(c, q.c, q.sym), axis: (c, pw) => { if (X.on && q.sym === S.sym) for (const l of lines()) q.c.tag(c, pw, q.c.Y(l.p), q.c.fmt(l.p), l.c); } });
+    for (const ev of ['pointerdown', 'wheel']) el.addEventListener(ev, () => { G.lead = q.c; }, { capture: true, passive: true }); return q;
+  }
+  const orders = (c, ch, sym) => { if (!X.on || sym !== S.sym) return; for (const l of lines()) { const y = ch.Y(l.p); c.strokeStyle = l.c; c.lineWidth = 1; c.setLineDash(l.k === 'e' ? [] : [6, 4]); c.beginPath(); c.moveTo(0, y); c.lineTo(ch.pw, y); c.stroke(); c.setLineDash([]); } };
+  const opt = (L, v) => L.map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join(''), head = (q) => { const { sym, tf } = cell(q.i); q.el.lastChild.innerHTML = `<select data-gs="${q.i}" aria-label="Marché du chart ${q.i + 1}">${opt(Object.keys(MB.MARKETS).map((k) => [k, k]), sym)}</select><select data-gt="${q.i}" aria-label="Timeframe du chart ${q.i + 1}">${opt(MB.TFS, tf)}</select><button type="button" data-act="gMax" data-i="${q.i}" aria-label="Agrandir ce chart" title="Agrandir"><i class="i full"></i></button>`; };
+  async function fill(q, more) { // charge les bougies utiles à ce chart, pas toute l'histoire
+    const { sym, tf } = cell(q.i), m = info(sym), w = tfMin(tf), n = q.n = (q.n || 0) + 1, T = X.on ? X.T : S.grid.sync.time && chart.d ? Math.min(m.to, chart.timeAt(Math.min(chart.d.t.length - 1, chart.right))) : m.to, span = w * 1.5 * (phone() ? 9000 : 16000) * (more ? 3 : 1);
+    q.c.setTheme(App.theme()); q.c.tz = S.tz; q.c.hideDate = X.on && X.hide; q.c.v = { ...chart.v, plus: false }; if (q.key !== sym + tf || more || T < q.from + 400 * w && q.from > m.from || T > q.to - 60 * w && q.to <= m.to) {
+      const from = Math.max(m.from, Math.floor(T - span)), to = Math.min(m.to + 1, Math.ceil(X.on || T < m.to - span ? T + Math.max(span / 3, 20 * 1440) : m.to + 1)); if (q.key !== sym + tf) { q.c.d = null; q.c.msg = 'Chargement…'; q.c.draw(); } q.busy = true; let d; try { d = await rpc(0, { op: 'bars', sym, tf, years: m.years, from, to }); } catch { q.c.msg = 'Bougies pas chargées'; q.c.draw(); return; } finally { q.busy = false; } if (n !== q.n || q.i < 0) return;
+      const near = q.c.d && more ? q.c.timeAt(q.c.right) : null; Object.assign(q, { key: sym + tf, sym, tf, from, to, F: d }); q.v.old = null; q.v.F = null; let see = d; if (X.on) { see = { step: d.step }; const k = Math.max(0, MB.find(d.t, X.T) - 1); for (const z of ['t', 'o', 'h', 'l', 'c', 'v']) if (d[z]) see[z] = d[z].subarray(0, k); } q.c.cut = X.on ? X.T : null; q.c.set(see, w, MB.MARKETS[sym].dec); if (near != null) { q.c.right = q.c.indexOf(near); q.c.draw(); }
+    }
+    draws(q); if (X.on) { await q.v.load(q.F, sym, tf, X.T); if (n !== q.n || !X.on) return; q.v.show(X.T, true); } else if (q.v.F) q.v.leave(); q.c.wait = false; if (S.grid.sync.time) link(chart, q.c); else if (tf === S.tf) { q.c.bw = chart.bw; q.c.end(); }
+  }
+  const draws = (q) => { const L = q.sym === S.sym && App.draw?.sym === S.sym ? App.draw.items : Store.c.draws[q.sym]?.L || []; q.D.items = JSON.parse(JSON.stringify(L)).filter((z) => MB.TOOLS[z.k] && z.p?.length); q.D.hidden = !!App.draw?.hidden; q.c.draw(); };
+  G.draws = () => { for (const q of G.L) if (q.F) draws(q); }; G.redraw = () => { for (const q of G.L) { q.c.v = { ...chart.v, plus: false }; q.c.setTheme(App.theme()); } };
+  G.sync = async () => { if (!App.INDEX) return; G.lead = chart; const g = S.grid; g.cells[g.act] = ctx(); if (g.sync.sym) for (const q of g.cells) q.sym = S.sym; if (g.sync.tf) for (const q of g.cells) q.tf = S.tf; lay(); App.gridIcon?.(); for (const q of G.L) head(q); await Promise.all(G.L.map((q) => fill(q))); chart.draw(); };
+  G.show = () => { if (!X.on) return; for (const q of G.L) { if (!q.F || q.busy || q.v.F !== q.F || !q.v.B) continue; if (X.T > q.to - 60 * tfMin(q.tf) && q.to <= info(q.sym).to || X.T < q.from + 200 * tfMin(q.tf) && q.from > info(q.sym).from) { fill(q); continue; } const fine = +q.tf < 5 || stepMin() < 5 || X.T % 5 ? '1' : '5'; if (q.v.fine !== fine) { q.v.fine = fine; q.v.B = null; } if (q.v.need(X.T)) { if (q.c.cut > X.T) { q.c.d = null; q.c.msg = 'Chargement…'; q.c.draw(); } if (!q.wait) { q.wait = true; q.v.base(X.T).then(() => { q.wait = false; G.show(); }); } continue; } q.v.show(X.T, true); if (S.grid.sync.time) link(chart, q.c); } };
+  G.active = (i) => { if (i === S.grid.act || i < 0) return; const g = S.grid, old = g.act, to = { ...cell(i) }, q = G.L.find((z) => z.i === i); g.cells[old] = ctx(); g.act = i; if (q) q.i = old; const t = chart.d && g.sync.time && !X.on ? chart.timeAt(chart.right) : null; G.back = t; if (to.sym === S.sym && to.tf === S.tf) { App.saveSet(); G.sync(); } else { App.setSym(to.sym, to.tf); App.saveSet(); if (X.on) G.sync(); } };
+  G.pick = (id) => { const g = S.grid, n0 = sizeOf(g.id); G.max = false; S.grid = { ...g, id }; App.gridFix(); if (n0 > sizeOf(id)) S.grid.cells.length = sizeOf(id); App.saveSet(); G.sync(); };
+  for (const ev of ['pointerdown', 'wheel']) $('chart').addEventListener(ev, () => { G.lead = chart; }, { capture: true, passive: true });
+  let linking = false; function link(a, b) { if (linking || a === b || !a?.d || !b?.d || !b.W || !b.d.t.length || !a.d.t.length) return; linking = true; const n = a.d.t.length, i = Math.min(n - 1, Math.floor(a.right)), k = a.right - i, r = b.indexOf(a.timeAt(Math.max(0, i))) + (a.tf === b.tf || a.right <= n ? k : k * a.bw / b.bw); if (Math.abs(r - b.right) > .02 || (a.tf === b.tf && a.bw !== b.bw)) { b.right = r; if (a.tf === b.tf) b.bw = a.bw; b.draw(); } linking = false; }
+  let lf = 0; const spread = (c) => { if (!S.grid?.sync.time || lf || !G.L.length) return; lf = requestAnimationFrame(() => { lf = 0; for (const b of [chart, ...G.L.map((q) => q.c)]) link(c, b); if (!X.on) { const t = chart.d ? chart.timeAt(Math.min(chart.d.t.length - 1, chart.right)) : null; for (const q of G.L) if (t != null && q.F && !q.busy && (t < q.from + 300 * tfMin(q.tf) && q.from > info(q.sym).from || t > q.to && q.to <= info(q.sym).to)) fill(q); } }); };
+  App.linked = () => { if (G.lead === chart || !G.lead) spread(chart); }; const ghost = App.ghost = (c, t) => { if (!G.L.length || !S.grid.sync.cross) return; for (const b of [chart, ...G.L.map((q) => q.c)]) if (b !== c && b.ghost !== t) { b.ghost = t; b.draw(); } };
+  chart.who = () => S; chart.uid = 0; chart.on.cross = (t) => ghost(chart, t);
+  const A2 = App.acts; A2.two = () => { closePop(); G.pick(sizeOf(S.grid.id) > 1 ? 'r1' : turned('r2') ? 'r1,1' : 'r2'); }; A2.gPick = (b) => { G.pick(b.dataset.k); App.rePop(); App.gridIcon?.(); }; A2.gSync = (b) => { const k = b.dataset.k, on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on); if (k === 'ix') S.grid.ix = on; else S.grid.sync[k] = on; App.saveSet(); G.sync(); if (!S.grid.sync.cross) for (const c of [chart, ...G.L.map((q) => q.c)]) { c.ghost = null; c.draw(); } };
+  A2.gMax = (b) => { if (b.dataset.i != null && +b.dataset.i !== S.grid.act) { G.max = true; G.active(+b.dataset.i); } else G.max = !G.max; G.sync(); $('gmin').hidden = !G.max; };
+  document.addEventListener('change', (e) => { const t = e.target, s = t.dataset?.gs, u = t.dataset?.gt; if (s == null && u == null) return; const q = cell(+(s ?? u)); if (s != null) { if (S.grid.sync.sym) { App.setSym(t.value, S.tf); return; } q.sym = t.value; } else { if (S.grid.sync.tf) { App.setSym(S.sym, t.value); return; } q.tf = t.value; } t.blur(); App.saveSet(); G.sync(); });
+  let gt = 0; addEventListener('resize', () => { clearTimeout(gt); gt = setTimeout(() => { if (!App.typing?.() && S.grid) lay(); }, 150); });
+  App.two = { sync: () => G.sync(), show: () => G.show() }; const two = App.two; App.gridFix(); lay();
+  App.barsReady = () => { if (G.back != null && !X.on && chart.d) { chart.right = chart.indexOf(G.back); chart.clamp(); G.back = null; chart.draw(); } if (!X.on) G.sync(); };
   ui();
 }

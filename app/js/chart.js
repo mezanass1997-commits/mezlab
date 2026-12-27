@@ -19,6 +19,7 @@
       this.ov = null; this.show = { lines: true, zones: true, trades: true }; this.tz = 'America/New_York'; this.dec = 2;
       this.theme = { bg: '#161824', up: '#ffffff', ub: '#ffffff', dn: '#2962ff', grid: false };
       this.axW = 66; this.axH = 26; this.msg = ''; this.layers = []; this.cut = null; this.hideDate = false; this.panes = []; this.paneK = .2;
+      this.v = { ty: 'c', sc: 'n', inv: false, lp: true, hl: false, sep: false, plus: false, lc: '#4c8dff' }; this.ghost = null; // vue : type de chart, échelle, repères
       new ResizeObserver(() => this.size()).observe(el); this.size(); this.events();
     }
     size() {
@@ -57,8 +58,13 @@
     timeAt(i) { const T = this.d.t, n = T.length, q = Math.round(i); return q >= n ? T[n - 1] + (q - n + 1) * this.tf : q < 0 ? T[0] + q * this.tf : T[q]; }
     X(i) { return this.pw - (this.right - i) * this.bw; }
     I(x) { return this.right - (this.pw - x) / this.bw; }
-    Y(p) { return this.top + (this.y1 - p) / (this.y1 - this.y0) * this.ph; }
-    P(y) { return this.y1 - (y - this.top) / this.ph * (this.y1 - this.y0); }
+    // échelle : normale, logarithmique (l) ou en pourcentage (p), et à l'envers si inv
+    fw(p) { return this.v.sc === 'l' ? Math.log(Math.max(p, 1e-9)) : p; }
+    bk(v) { return this.v.sc === 'l' ? Math.exp(v) : v; }
+    pct(v) { return (v < 0 ? '−' : v > 0 ? '+' : '') + Math.abs(v).toFixed(2).replace('.', ',') + ' %'; }
+    axf(p) { return this.v.sc === 'p' && this.base ? this.pct((p / this.base - 1) * 100) : this.fmt(p); }
+    Y(p) { const a = this.fw(this.y0), b = this.fw(this.y1), q = (b - this.fw(p)) / (b - a); return this.top + (this.v.inv ? 1 - q : q) * this.ph; }
+    P(y) { const a = this.fw(this.y0), b = this.fw(this.y1), q = (y - this.top) / this.ph; return this.bk(b - (this.v.inv ? 1 - q : q) * (b - a)); }
     goTo(t, t2) { // centre une date (et montre tout un trade si t2 est donné)
       if (!this.d) return;
       const a = this.indexOf(t), b = t2 ? this.indexOf(t2) : a, vis = this.pw / this.bw, need = (b - a) * 1.8 + 20;
@@ -72,17 +78,18 @@
     }
     // ---- gestes
     events() {
-      const c = this.cv, P = new Map(); let mode = null, sx = 0, sy = 0, r0 = 0, moved = false, pinch = 0, ya = 0, yb = 0, hold = 0;
+      const c = this.cv, P = new Map(); let mode = null, sx = 0, sy = 0, r0 = 0, moved = false, pinch = 0, ya = 0, yb = 0, hold = 0, touch = false, V = [], fly = 0; const still = () => { cancelAnimationFrame(fly); fly = 0; };
       const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       c.addEventListener('pointerdown', (e) => {
-        const [x, y] = pos(e); c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;
+        const [x, y] = pos(e); touch = e.pointerType !== 'mouse'; this.shift = e.shiftKey; still(); V = []; if (e.button === 2) return; c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;
+        if (P.size === 1 && this.v.plus && this.cross && x <= this.pw && x > this.pw - (touch ? 34 : 24) && Math.abs(y - this.cross[1]) < (touch ? 20 : 12) && y < this.mainH) { mode = 'plus'; sx = x; sy = this.cross[1]; return; }
         if (P.size === 2) { if (mode === 'ext') this.on.up?.(sx, sy, true); clearTimeout(hold); const [a, b] = [...P.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); mode = 'pinch'; this.cross = null; return; }
         sx = x; sy = y; r0 = this.right; ya = this.y0; yb = this.y1; mode = x > this.pw ? 'price' : y > this.H - this.axH ? 'time' : 'pan'; if (this.edge(y, e.pointerType !== 'mouse')) { mode = 'split'; return; }
         if (mode === 'pan' && this.d && !(this.panes.length && y > this.mainH) && this.on.down?.(x, y, e)) { mode = 'ext'; this.cross = null; this.draw(); return; }
         if (e.pointerType !== 'mouse') { if (this.cross && mode === 'pan') this.cross = null; hold = setTimeout(() => { if (!moved && mode === 'pan') { mode = 'cross'; this.cross = [sx, sy]; this.draw(); } }, 330); }
       });
       c.addEventListener('pointermove', (e) => {
-        const [x, y] = pos(e);
+        const [x, y] = pos(e); this.shift = e.shiftKey;
         if (P.has(e.pointerId)) P.set(e.pointerId, [x, y]);
         if (!this.d) return;
         if (mode === 'pinch' && P.size === 2) { const [a, b] = [...P.values()], q = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch > 10) this.zoom(q / pinch, (a[0] + b[0]) / 2); pinch = q; return; }
@@ -92,24 +99,29 @@
         if (mode === 'split') { const m = this.panes.length; this.paneK = Math.max(.08, Math.min(.4, (this.H - this.axH - y) / m / (this.H - this.axH))); this.on.split?.(this.paneK); this.draw(); return; } // séparateur : change la hauteur des panneaux
         if (mode === 'cross') { this.cross = [Math.min(x, this.pw - 1), y]; this.draw(); return; }
         if (!moved) return;
-        if (mode === 'pan') { this.right = r0 - (x - sx) / this.bw; if (!this.auto) { const k = (y - sy) / this.ph * (yb - ya); this.y0 = ya + k; this.y1 = yb + k; } this.cross = e.pointerType === 'mouse' ? [x, y] : null; this.clamp(); this.draw(); }
-        else if (mode === 'price') { const f = Math.exp((y - sy) / 200), m = (ya + yb) / 2; this.auto = false; this.y0 = m - (m - ya) * f; this.y1 = m + (yb - m) * f; this.draw(); }
+        if (mode === 'pan') { V.push([performance.now(), x]); if (V.length > 6) V.shift(); this.right = r0 - (x - sx) / this.bw; if (!this.auto) { const A = this.fw(ya), B = this.fw(yb), k = (y - sy) / this.ph * (B - A) * (this.v.inv ? -1 : 1); this.y0 = this.bk(A + k); this.y1 = this.bk(B + k); } this.cross = e.pointerType === 'mouse' ? [x, y] : null; this.clamp(); this.draw(); }
+        else if (mode === 'price') { const f = Math.exp((y - sy) / 200), A = this.fw(ya), B = this.fw(yb), m = (A + B) / 2; this.auto = false; this.y0 = this.bk(m - (m - A) * f); this.y1 = this.bk(m + (B - m) * f); this.draw(); }
         else if (mode === 'time') { this.right = r0; const f = Math.exp((x - sx) / 200); this.bw = Math.max(.12, Math.min(60, (this._b0 ??= this.bw) * f)); this.clamp(); this.draw(); }
       });
       const up = (e) => {
         clearTimeout(hold); P.delete(e.pointerId); this._b0 = undefined;
+        if (mode === 'plus') { mode = null; this.on.menu?.(this.pw - 20, sy, e, 'plus'); return; }
+        if (mode === 'pan' && moved && P.size === 0 && V.length > 1 && !matchMedia('(prefers-reduced-motion:reduce)').matches) { // élan : le chart continue un peu après le geste
+          const a = V[0], z = V[V.length - 1], now = performance.now(); let v = (z[1] - a[1]) / Math.max(1, z[0] - a[0]); if (now - z[0] < 50 && Math.abs(v) > .25) { v = Math.max(-5, Math.min(5, v)); let q = now; const go = (t) => { const dt = Math.min(40, t - q); q = t; this.right -= v * dt / this.bw; const r = this.right; this.clamp(); v *= Math.exp(-dt / 230); this.draw(); fly = Math.abs(v) > .02 && r === this.right ? requestAnimationFrame(go) : 0; }; fly = requestAnimationFrame(go); }
+        }
         if (mode === 'ext') { const [x, y] = pos(e); this.on.up?.(x, y); mode = null; this.draw(); return; }
         if (mode === 'pan' && !moved && this.d) { const [x, y] = pos(e); if (this.on.tap?.(x, y)) { mode = null; this.draw(); return; } const t = this.hit(x, y); this.sel = t; this.on.trade?.(t); this.draw(); }
         if (mode === 'pinch' && P.size === 1) { const [q] = [...P.values()]; sx = q[0]; sy = q[1]; r0 = this.right; ya = this.y0; yb = this.y1; mode = 'pan'; moved = true; return; }
         if (!P.size) mode = null;
       };
       c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
-      c.addEventListener('pointerleave', () => { if (!mode) { this.cross = null; this.draw(); } });
+      c.addEventListener('pointerleave', () => { if (!mode) { this.cross = null; this.on.cross?.(null); this.draw(); } });
       c.addEventListener('wheel', (e) => {
-        e.preventDefault(); if (!this.d) return; const [x] = pos(e);
+        e.preventDefault(); still(); if (!this.d) return; const [x] = pos(e);
         if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { this.right += e.deltaX / this.bw; this.clamp(); this.draw(); } else this.zoom(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0016)), Math.min(x, this.pw));
       }, { passive: false });
-      c.addEventListener('dblclick', (e) => { const [x] = pos(e); if (x > this.pw) this.auto = true; this.draw(); });
+      c.addEventListener('dblclick', (e) => { const [x, y] = pos(e); if (x > this.pw) this.auto = true; else this.on.dbl?.(x, y); this.draw(); });
+      c.addEventListener('contextmenu', (e) => { e.preventDefault(); if (touch || !this.d) return; const [x, y] = pos(e); this.on.menu?.(x, y, e, x > this.pw ? 'price' : 'chart'); });
       c.addEventListener('keydown', (e) => {
         const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
         if (s) { this.right += s * Math.max(1, this.pw / this.bw * .08); this.clamp(); this.draw(); e.preventDefault(); } else if (e.key === '+' || e.key === '=') this.zoom(1.2, this.pw * .7); else if (e.key === '-') this.zoom(1 / 1.2, this.pw * .7); else if (e.key === 'End') this.end();
@@ -134,7 +146,7 @@
       const c = this.cx, W = this.W, H = this.H, T = this.theme; if (!W) return;
       const light = lum(T.bg) > 140, txt = light ? '#3f4757' : '#b4bccb', grid = light ? '#e6e9f0' : '#262d3e', line = light ? '#cfd5e1' : '#2c3447';
       c.setTransform(this.k, 0, 0, this.k, 0, 0); c.fillStyle = T.bg; c.fillRect(0, 0, W, H); c.font = FONT; c.textBaseline = 'middle';
-      const d = this.d; if (!d || !d.t.length) { c.fillStyle = txt; c.textAlign = 'center'; c.fillText(this.msg || '', W / 2, H / 2); return; }
+      const d = this.d; if (!d || !d.t.length || this.wait) { c.fillStyle = txt; c.textAlign = 'center'; c.fillText(this.wait ? 'Chargement…' : this.msg || '', W / 2, H / 2); return; }
       const pw = this.pw, n = d.t.length, ov = this.ov, sub = ov && this.show.lines && ov.lines.some((l) => l.pane === 1 && l.seg.length);
       const area = H - this.axH, subH = sub ? Math.round(area * .24) : 0, ex = this.panes = this.layers.flatMap((l) => l.panes?.() || []), exH = ex.length ? Math.round(Math.min(Math.max(56, area * this.paneK), area * .6 / ex.length)) : 0, main = this.mainH = area - subH - exH * ex.length;
       this.top = 10; this.ph = main - 20;
@@ -145,34 +157,37 @@
         if (this.sel) { for (const p of [this.sel.sl, this.sel.tp]) if (Number.isFinite(p)) { lo = Math.min(lo, p); hi = Math.max(hi, p); } }
         if (this.extra) for (const p of this.extra) if (Number.isFinite(p)) { lo = Math.min(lo, p); hi = Math.max(hi, p); }
         if (this.soft && hi > lo) { const m = (hi - lo) * .9, a = lo - m, b = hi + m; for (const p of this.soft) if (p > a && p < b) { lo = Math.min(lo, p); hi = Math.max(hi, p); } } // SL, TP et ordres proches restent visibles
-        if (lo === Infinity) { lo = this.y0; hi = this.y1; } const m = (hi - lo) * .08 || hi * .001 || 1; this.y0 = lo - m; this.y1 = hi + m;
+        for (const l of this.layers) { const r = l.range?.(a, b); if (r) { lo = Math.min(lo, r[0]); hi = Math.max(hi, r[1]); } }
+        if (lo === Infinity) { lo = this.y0; hi = this.y1; } const A = this.fw(lo), B = this.fw(hi), m = (B - A) * .08 || Math.abs(B) * .001 || 1; this.y0 = this.bk(A - m); this.y1 = this.bk(B + m);
       }
       c.save(); c.beginPath(); c.rect(0, 0, pw, main); c.clip();
       // fond coloré du code
       if (ov && this.show.lines) for (const [t, col] of ov.bg) { const i = this.indexOf(t); if (i < a || i > b) continue; c.fillStyle = col; c.fillRect(this.X(i) - this.bw / 2, 0, this.bw + .5, main); }
       // grille + échelle des prix
-      const labs = this.ticks(this.y0, this.y1, this.ph), times = this.timeTicks(a, b);
+      const base = this.base = d.c[Math.max(0, Math.min(n - 1, Math.ceil(this.I(0))))], labs = this.v.sc === 'p' ? this.ticks((this.y0 / base - 1) * 100, (this.y1 / base - 1) * 100, this.ph).map((v) => base * (1 + v / 100)) : this.ticks(this.y0, this.y1, this.ph), times = this.timeTicks(a, b);
       if (T.grid) { c.strokeStyle = grid; c.lineWidth = 1; c.beginPath(); for (const p of labs) { const y = Math.round(this.Y(p)) + .5; c.moveTo(0, y); c.lineTo(pw, y); } for (const [i] of times) { const x = Math.round(this.X(i)) + .5; c.moveTo(x, 0); c.lineTo(x, main); } c.stroke(); }
+      if (this.v.sep && this.tf < 1440 && this.bw * 1440 / this.tf > 26) { c.strokeStyle = light ? 'rgba(60,70,90,.35)' : 'rgba(170,180,200,.3)'; c.lineWidth = 1; c.setLineDash([2, 4]); c.beginPath(); let k = null; for (let i = Math.max(0, a - 1); i <= b; i++) { const q = Math.floor(this.local(d.t[i]) / 1440); if (k !== null && q !== k) { const x = Math.round(this.X(i) - this.bw / 2) + .5; c.moveTo(x, 0); c.lineTo(x, main); } k = q; } c.stroke(); c.setLineDash([]); } // début de chaque jour
       if (ov && this.show.zones) this.zones(c, ov, a, b, true);
       for (const l of this.layers) l.under?.(c, a, b, txt, main);
       if (this.show.trades) this.tradeBoxes(c, a, b);
-      this.candles(c, d, a, b, T);
+      this.body(c, d, a, b, T, main); if (this.v.hl) this.ends(c, d, a, b, txt, main);
       if (ov && this.show.lines) { this.plots(c, ov, a, b, 0, main); this.shapes(c, ov, a, b, main); for (const h of ov.h) if (h.pane !== 1) { c.strokeStyle = h.c || txt; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(0, this.Y(h.v)); c.lineTo(pw, this.Y(h.v)); c.stroke(); c.setLineDash([]); } }
       if (ov && this.show.zones) this.zones(c, ov, a, b, false);
       if (this.show.trades) this.tradeMarks(c, a, b, T, light);
       for (const l of this.layers) l.over?.(c, a, b, txt, main, light);
-      const lp = d.c[n - 1], ly = this.Y(lp); c.strokeStyle = txt; c.setLineDash([1, 4]); c.beginPath(); c.moveTo(0, ly); c.lineTo(pw, ly); c.stroke(); c.setLineDash([]);
+      const lp = d.c[n - 1], ly = this.Y(lp); if (this.v.lp) { c.strokeStyle = txt; c.lineWidth = 1; c.setLineDash([1, 4]); c.beginPath(); c.moveTo(0, ly); c.lineTo(pw, ly); c.stroke(); c.setLineDash([]); }
+      if (this.ghost != null && !this.cross) { const x = this.X(this.indexOf(this.ghost)); c.strokeStyle = txt; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, main); c.stroke(); c.setLineDash([]); } // même heure que l'autre chart
       c.restore();
       if (sub) this.subPane(c, ov, a, b, main, subH, pw, txt, line);
       ex.forEach((q, k) => { q.y0 = main + subH + exH * k; q.h = exH; c.save(); c.beginPath(); c.rect(0, q.y0, pw, exH); c.clip(); q.draw(c, a, b, pw, txt, light); c.restore(); c.setLineDash([]); c.font = FONT; });
       // axes
       c.fillStyle = T.bg; c.fillRect(pw, 0, this.axW, H); c.fillRect(0, H - this.axH, W, this.axH);
       c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, H - this.axH + .5); c.lineTo(W, H - this.axH + .5); c.stroke();
-      c.fillStyle = txt; c.textAlign = 'left'; for (const p of labs) { const y = this.Y(p); if (y > 8 && y < main - 6 && Math.abs(y - ly) > 16) c.fillText(this.fmt(p), pw + 6, y); }
+      c.fillStyle = txt; c.textAlign = 'left'; { let q = -99; for (const p of labs) { const y = this.Y(p); if (y > 8 && y < main - 6 && Math.abs(y - ly) > 16 && Math.abs(y - q) > 15) { c.fillText(this.axf(p), pw + 6, y); q = y; } } }
       c.textAlign = 'center'; for (const [i, s, big] of times) { const x = this.X(i); if (x > 18 && x < pw - 14) { c.font = big ? BOLD : FONT; c.fillText(s, x, H - this.axH / 2); } } c.font = FONT;
       if (sub && this._sub) { const q = this._sub; c.textAlign = 'left'; for (const p of this.ticks(q.lo, q.hi, q.h)) { const y = q.Y(p); if (y > q.y0 + 8 && y < q.y0 + q.h - 8) c.fillText(String(Math.abs(p) >= 1000 ? Math.round(p) : +p.toFixed(4)), pw + 6, y); } }
       for (const q of ex) { c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, q.y0 + .5); c.lineTo(W, q.y0 + .5); c.stroke(); c.fillStyle = txt; c.textAlign = 'left'; q.axis(c, pw, txt); }
-      if (ly > 0 && ly < main) this.tag(c, pw, ly, this.fmt(lp), '#465069');
+      if (ly > 0 && ly < main) this.tag(c, pw, ly, this.axf(lp), '#465069');
       if (this.show.trades && this.sel) for (const [p, col] of [[this.sel.e, '#2257e7'], [this.sel.sl, '#c81e2e'], [this.sel.tp, '#067a67']]) if (Number.isFinite(p)) this.tag(c, pw, this.Y(p), this.fmt(p), col);
       for (const l of this.layers) l.axis?.(c, pw, main);
       if (this.cross) this.crosshair(c, d, n, pw, H, main, light);
@@ -197,22 +212,42 @@
       return out;
     }
     when(t, short) { if (this.hideDate) { const D = new Date(this.local(t) * 6e4); return this.tf >= 1440 ? 'date cachée' : p2(D.getUTCHours()) + ':' + p2(D.getUTCMinutes()); } const D = new Date(this.local(this.tf >= 1440 ? t + 720 : t) * 6e4), s = D.getUTCDate() + ' ' + MO[D.getUTCMonth()] + ' ' + D.getUTCFullYear(); return this.tf >= 1440 || short ? s : s + ', ' + p2(D.getUTCHours()) + ':' + p2(D.getUTCMinutes()); }
+    // ---- types de chart
+    ha(d) { // Heikin Ashi : calculé avec le passé seulement, la dernière bougie est refaite à chaque fois
+      const n = d.t.length; let q = this._ha; if (!q || q.b !== d.t.buffer || q.f !== d.t.byteOffset) q = this._ha = { b: d.t.buffer, f: d.t.byteOffset, k: 0, o: new Float64Array(n + 512), c: new Float64Array(n + 512) }; if (q.o.length < n) for (const k of ['o', 'c']) { const x = new Float64Array(n + 4096); x.set(q[k]); q[k] = x; }
+      for (let i = Math.min(q.k, n - 1); i < n; i++) { q.c[i] = (d.o[i] + d.h[i] + d.l[i] + d.c[i]) / 4; q.o[i] = i ? (q.o[i - 1] + q.c[i - 1]) / 2 : (d.o[i] + d.c[i]) / 2; } q.k = Math.max(0, n - 1); return q;
+    }
+    body(c, d, a, b, T, main) {
+      const ty = this.v.ty; if (ty === 'c') return this.candles(c, d, a, b, T);
+      if (ty === 'ha') { const q = this.ha(d), n = d.t.length, h = new Float64Array(b - a + 1), l = new Float64Array(b - a + 1); for (let i = a; i <= b; i++) { h[i - a] = Math.max(d.h[i], q.o[i], q.c[i]); l[i - a] = Math.min(d.l[i], q.o[i], q.c[i]); } void n; const of = (v) => new Proxy(v, { get: (z, k) => z[k - a] }); return this.candles(c, { o: q.o, c: q.c, h: of(h), l: of(l) }, a, b, T); }
+      const w = this.bw, jump = w < .8 ? Math.ceil(.8 / w) : 1, X = (i) => this.X(i), wide = Math.max(1, w > 4 ? Math.floor(w * .72) : w * .7);
+      if (ty === 'b' || ty === 'hl') { if (w < 1.6) return this.candles(c, d, a, b, T); for (const up of [true, false]) { c.fillStyle = up ? T.uw || T.ub || T.up : T.dw || T.dn; c.beginPath(); const k = Math.max(1, Math.min(3, Math.round(w * .16))); for (let i = a; i <= b; i++) if ((d.c[i] >= d.o[i]) === up) { const x = X(i), y1 = this.Y(d.h[i]), y2 = this.Y(d.l[i]), t = Math.min(y1, y2), h = Math.max(1, Math.abs(y2 - y1)); if (ty === 'hl') c.rect(x - wide / 2, t, wide, h); else { c.rect(x - k / 2, t, k, h); c.rect(x - wide / 2, this.Y(d.o[i]) - k / 2, wide / 2, k); c.rect(x, this.Y(d.c[i]) - k / 2, wide / 2, k); } } c.fill(); } return; }
+      if (ty === 'cr') { if (w < 1.6) return this.candles(c, d, a, b, T); for (let i = a; i <= b; i++) { const up = d.c[i] >= (i ? d.c[i - 1] : d.o[i]), col = up ? T.ub || T.up : T.db || T.dn, x = Math.round(X(i)) + .5, y1 = this.Y(d.h[i]), y2 = this.Y(d.l[i]), p = this.Y(Math.max(d.o[i], d.c[i])), q = this.Y(Math.min(d.o[i], d.c[i])), t = Math.min(p, q), h = Math.max(1, Math.abs(q - p)); c.strokeStyle = c.fillStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y1); c.lineTo(x, p); c.moveTo(x, q); c.lineTo(x, y2); c.stroke(); if (d.c[i] >= d.o[i] && w > 3) c.strokeRect(x - wide / 2, t, wide, h); else c.fillRect(x - wide / 2, t, wide, h); } return; }
+      const path = (close) => { c.beginPath(); let py = 0; for (let i = a, k = 0; i <= b; i += jump, k++) { const x = X(i), y = this.Y(d.c[i]); if (!k) c.moveTo(x, y); else { if (ty === 's') c.lineTo(x, py); c.lineTo(x, y); } py = y; } if (jump > 1) c.lineTo(X(b), this.Y(d.c[b])); if (close != null) { c.lineTo(X(b), close); c.lineTo(X(a), close); c.closePath(); } }, col = this.v.lc; c.lineJoin = 'round'; c.lineWidth = 2;
+      if (ty === 'bl') { const y0 = this.top + this.ph / 2, U = T.up === '#ffffff' ? '#089981' : T.up, N = T.dn === '#2962ff' || T.dn === '#111318' ? '#f23645' : T.dn; for (const [t, h, k] of [[0, y0, U], [y0, main - y0, N]]) { c.save(); c.beginPath(); c.rect(0, t, this.pw, h); c.clip(); path(y0); c.fillStyle = k + '2e'; c.fill(); path(); c.strokeStyle = k; c.stroke(); c.restore(); } c.strokeStyle = 'rgba(139,150,171,.7)'; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(0, y0); c.lineTo(this.pw, y0); c.stroke(); c.setLineDash([]); return; }
+      if (ty === 'a') { const g2 = c.createLinearGradient(0, 0, 0, main); g2.addColorStop(0, col + '66'); g2.addColorStop(1, col + '05'); path(main); c.fillStyle = g2; c.fill(); }
+      path(); c.strokeStyle = col; c.stroke();
+    }
+    ends(c, d, a, b, txt, main) { // plus haut et plus bas visibles
+      let H = -1, L = -1; for (let i = Math.max(a, Math.ceil(this.I(0))); i <= Math.min(b, Math.floor(this.I(this.pw))); i++) { if (H < 0 || d.h[i] > d.h[H]) H = i; if (L < 0 || d.l[i] < d.l[L]) L = i; } if (H < 0) return; c.font = BOLD; c.fillStyle = c.strokeStyle = txt; c.lineWidth = 1;
+      for (const [i, p, s] of [[H, d.h[H], 'Haut '], [L, d.l[L], 'Bas ']]) { const x = this.X(i), y = Math.max(8, Math.min(main - 8, this.Y(p))), r = x < this.pw / 2 ? 1 : -1; c.beginPath(); c.moveTo(x + 3 * r, y); c.lineTo(x + 24 * r, y); c.stroke(); c.textAlign = r > 0 ? 'left' : 'right'; c.fillText(s + this.fmt(p), x + 28 * r, y); } c.font = FONT;
+    }
     candles(c, d, a, b, T) {
       const w = this.bw;
       if (w < 1.6) { // très dézoomé : une colonne par pixel
         c.fillStyle = T.dn === '#ffffff' ? T.up : T.dn; let px = null, hi = 0, lo = 0, o = 0, cl = 0; const up = [], dn = [];
         const put = () => { if (px !== null) (cl >= o ? up : dn).push([px, this.Y(hi), this.Y(lo)]); };
         for (let i = a; i <= b; i++) { const x = Math.floor(this.X(i)); if (x !== px) { put(); px = x; hi = d.h[i]; lo = d.l[i]; o = d.o[i]; } else { if (d.h[i] > hi) hi = d.h[i]; if (d.l[i] < lo) lo = d.l[i]; } cl = d.c[i]; }
-        put(); for (const [L, col] of [[up, T.ub || T.up], [dn, T.dn]]) { c.fillStyle = col; for (const [x, y1, y2] of L) c.fillRect(x, y1, 1, Math.max(1, y2 - y1)); }
+        put(); for (const [L, col] of [[up, T.ub || T.up], [dn, T.dn]]) { c.fillStyle = col; for (const [x, y1, y2] of L) c.fillRect(x, Math.min(y1, y2), 1, Math.max(1, Math.abs(y2 - y1))); }
         return;
       }
       const body = Math.max(1, w > 4 ? Math.floor(w * .72) : w * .7), hb = body / 2, snap = (x) => Math.round(x * this.k) / this.k;
       for (const up of [true, false]) {
-        const col = up ? T.up : T.dn, bor = up ? T.ub || T.up : T.dn;
-        c.fillStyle = bor; c.beginPath();
-        for (let i = a; i <= b; i++) if ((d.c[i] >= d.o[i]) === up) { const x = snap(this.X(i)), y1 = this.Y(d.h[i]), y2 = this.Y(d.l[i]); c.rect(x - .5, y1, 1, Math.max(1, y2 - y1)); }
+        const col = up ? T.up : T.dn, bor = up ? T.ub || T.up : T.db || T.dn;
+        c.fillStyle = (up ? T.uw : T.dw) || bor; c.beginPath();
+        for (let i = a; i <= b; i++) if ((d.c[i] >= d.o[i]) === up) { const x = snap(this.X(i)), y1 = this.Y(d.h[i]), y2 = this.Y(d.l[i]); c.rect(x - .5, Math.min(y1, y2), 1, Math.max(1, Math.abs(y2 - y1))); }
         c.fill(); c.fillStyle = col; c.beginPath();
-        for (let i = a; i <= b; i++) if ((d.c[i] >= d.o[i]) === up) { const x = snap(this.X(i)), y1 = this.Y(Math.max(d.o[i], d.c[i])), y2 = this.Y(Math.min(d.o[i], d.c[i])); c.rect(snap(x - hb), y1, body, Math.max(1, y2 - y1)); }
+        for (let i = a; i <= b; i++) if ((d.c[i] >= d.o[i]) === up) { const x = snap(this.X(i)), y1 = this.Y(Math.max(d.o[i], d.c[i])), y2 = this.Y(Math.min(d.o[i], d.c[i])); c.rect(snap(x - hb), Math.min(y1, y2), body, Math.max(1, Math.abs(y2 - y1))); }
         c.fill(); if (bor !== col && w > 4) { c.strokeStyle = bor; c.lineWidth = 1; c.stroke(); }
       }
     }
@@ -283,7 +318,7 @@
       this.eachTrade(a, b, (t, i, j) => {
         const x1 = this.X(i), x2 = this.X(j), y = this.Y(t.e), buy = t.d > 0;
         if (!small) { c.strokeStyle = ink; c.lineWidth = 1; c.globalAlpha = .75; c.beginPath(); c.moveTo(x1 - this.bw / 2, y); c.lineTo(Math.max(x1 + 2, x2 + this.bw / 2), y); c.stroke(); c.globalAlpha = 1; }
-        const q = Math.max(0, Math.min(this.d.t.length - 1, Math.round(i))), my = buy ? this.Y(this.d.l[q]) + 8 : this.Y(this.d.h[q]) - 8, s = small ? 3 : 6, k = buy ? 1 : -1;
+        const q = Math.max(0, Math.min(this.d.t.length - 1, Math.round(i))), k = (buy ? 1 : -1) * (this.v.inv ? -1 : 1), my = this.Y(buy ? this.d.l[q] : this.d.h[q]) + 8 * k, s = small ? 3 : 6;
         if (!small || x1 - lastX > 5) { c.fillStyle = buy ? '#4c8dff' : '#ff8a3d'; c.strokeStyle = T.bg; c.lineWidth = 2; c.beginPath(); c.moveTo(x1, my); c.lineTo(x1 - s, my + k * s * 1.7); c.lineTo(x1 + s, my + k * s * 1.7); c.closePath(); c.stroke(); c.fill(); lastX = x1; }
         if (!small && t.x != null && x2 < this.pw + 40) {
           const win = (t.p ?? 0) > 0, r = Number.isFinite(t.r) ? t.r : null, s2 = (t.how === 'TP' || t.how === 'SL' ? t.how + ' ' : '') + (r != null ? (r > 0 ? '+' : '−') + String(Math.abs(Math.round(r * 100) / 100)).replace('.', ',') + 'R' : (t.pc > 0 ? '+' : '−') + Math.abs(t.pc).toFixed(2).replace('.', ',') + '%');
@@ -303,9 +338,9 @@
     crosshair(c, d, n, pw, H, main, light) {
       const [x, y] = this.cross, i = Math.max(0, Math.round(this.I(x))), q = Math.min(n - 1, i), cx = this.X(i), col = light ? '#5b6577' : '#8b96ab';
       c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, H - this.axH); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]);
-      if (y < main) this.tag(c, pw, y, this.fmt(this.P(y)), '#33405c'); else this.panes.find((q) => y >= q.y0 && y < q.y0 + q.h)?.cross(c, pw, y);
+      if (y < main) { this.tag(c, pw, y, this.axf(this.P(y)), '#33405c'); if (this.v.plus) { const r = 9, px = pw - 12; c.fillStyle = '#33405c'; c.beginPath(); c.arc(px, y, r, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(px - 4, y); c.lineTo(px + 4, y); c.moveTo(px, y - 4); c.lineTo(px, y + 4); c.stroke(); } } else this.panes.find((q) => y >= q.y0 && y < q.y0 + q.h)?.cross(c, pw, y);
       const s = this.when(this.timeAt(i)); c.font = BOLD; const w = c.measureText(s).width + 14, tx = Math.max(w / 2, Math.min(pw - w / 2, cx)); c.fillStyle = '#33405c'; c.beginPath(); c.roundRect(tx - w / 2, H - this.axH + 3, w, 20, 3); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(s, tx, H - this.axH / 2 + .5); c.font = FONT;
-      this.on.bar?.(q, d);
+      this.on.bar?.(q, d); this.on.cross?.(this.timeAt(i));
     }
   }
   MB.Chart = Chart;
