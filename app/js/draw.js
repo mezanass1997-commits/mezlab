@@ -1,7 +1,7 @@
 // Outils de dessin sur le chart : lignes, zones, Fibonacci, positions, outils ICT. Enregistrés par marché.
 (function (g) {
   'use strict';
-  const MB = g.MB, F = '12px Inter, system-ui, sans-serif', BF = '600 12px Inter, system-ui, sans-serif';
+  const MB = g.MB, F0 = '12px Inter, system-ui, sans-serif', F = '12px Inter, system-ui, sans-serif', BF = '600 12px Inter, system-ui, sans-serif';
   // clé : [nom, nombre de points, couleur, icône]
   MB.TOOLS = {
     trend: ['Ligne de tendance', 2, '#4c8dff', 'M5 19L19 5'], hline: ['Ligne horizontale', 1, '#4c8dff', 'M3 12h18'], vline: ['Ligne verticale', 1, '#8b96ab', 'M12 3v18'], rect: ['Rectangle', 2, '#4c8dff', 'M4 7h16v10H4z'], fib: ['Fibonacci', 2, '#d28e05', 'M4 5h16M4 10h16M4 14h16M4 19h16'],
@@ -87,7 +87,7 @@
       return null;
     }
     // ---- dessin
-    under(c, a, b, txt, main) { if (this.news) this.newsAt(c, a, b, main); if (this.kz) this.zones(c, a, b, txt, main); if (!this.hidden) for (const it of this.items) this.one(c, it, txt, true); }
+    under(c, a, b, txt, main) { if (this.news) this.newsAt(c, a, b, main); if (this.newsF) this.newsNext(c, main); if (this.kz) this.zones(c, a, b, txt, main); if (!this.hidden) for (const it of this.items) this.one(c, it, txt, true); }
     over(c, a, b, txt) {
       if (this.hidden && !this.tmp) return; if (!this.hidden) for (const it of this.items) this.one(c, it, txt, false);
       if (this.tmp) { this.one(c, this.tmp.it, txt, true); this.one(c, this.tmp.it, txt, false); }
@@ -114,7 +114,11 @@
     }
     newsAt(c, a, b, main) { // un trait à l'heure de chaque news
       const ch = this.c, T = ch.d.t; if (ch.tf > 240 || b < a) return; let last = -99;
-      for (const [t, k] of MB.newsBetween(T[a], T[b] + ch.tf - 1)) { const i = MB.find(T, t + 1) - 1; if (i < 0 || t >= T[i] + Math.max(ch.tf, 90)) continue; const x = ch.X(i); c.strokeStyle = a2('#d9a514', .75); c.lineWidth = 1; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, main); c.stroke(); c.setLineDash([]); if (x - last < 46) continue; last = x; c.font = BF; const w = c.measureText(k).width + 12; c.fillStyle = '#5a4300'; c.beginPath(); c.roundRect(x - w / 2, main - 50, w, 19, 4); c.fill(); c.fillStyle = '#ffe08a'; c.textAlign = 'center'; c.fillText(k, x, main - 40); }
+      for (const [t, k] of MB.newsBetween(T[a], T[b] + ch.tf - 1)) { if (this.newsK && !this.newsK.includes(k)) continue; const i = MB.find(T, t + 1) - 1; if (i < 0 || t >= T[i] + Math.max(ch.tf, 90)) continue; const x = ch.X(i); c.strokeStyle = a2('#d9a514', .75); c.lineWidth = 1; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, main); c.stroke(); c.setLineDash([]); if (x - last < 46) continue; last = x; c.font = BF; const w = c.measureText(k).width + 12; c.fillStyle = '#5a4300'; c.beginPath(); c.roundRect(x - w / 2, main - 50, w, 19, 4); c.fill(); c.fillStyle = '#ffe08a'; c.textAlign = 'center'; c.fillText(k, x, main - 40); }
+    }
+    newsNext(c, main) { // news à venir : un rond en bas, à droite de la dernière bougie. after = heures des prochaines bougies (sans leurs prix)
+      const ch = this.c, T = ch.d.t, n = T.length, t0 = T[n - 1] + ch.tf; if (ch.tf > 240) return; const F = this.after, R = ch.I(ch.pw), end = F ? F[Math.min(F.length - 1, Math.ceil(R))] : ch.timeAt(Math.ceil(R)); let last = -99; if (!(end > t0 - ch.tf)) return;
+      for (const [t, k] of MB.newsBetween(ch.cut ?? t0, end)) { if (this.newsK && !this.newsK.includes(k)) continue; const x = ch.X(F ? MB.find(F, t + 1) - 1 : ch.indexOf(t)); if (x < 0 || x > ch.pw || x - last < 24) continue; last = x; const q = MB.NEWSN[k][1]; c.fillStyle = { US: '#3f6fd8', UE: '#7a5cd6', UK: '#c2415a' }[q]; c.beginPath(); c.arc(x, main - 15, 11, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = '700 10px Inter, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(q, x, main - 14.5); if (ch.bw > 0) { c.font = '600 11px Inter, system-ui, sans-serif'; c.fillStyle = '#8b96ab'; c.fillText(k, x, main - 34); } c.font = F0; }
     }
     zones(c, a, b, txt, main) {
       const ch = this.c, d = ch.d; if (ch.tf > 60 || ch.bw * (60 / ch.tf) < 7) return;

@@ -24,7 +24,7 @@
     if (r.k === 'one') return true;
     if (r.k === 'hours') { const p = String(r.v || '').split(/\s*(?:à|a|-|–|jusqu)\s*/).map(hm).filter((x) => x != null); return p.length === 2 && p[0] !== p[1] ? p : null; }
     if (r.k === 'days') { const s = String(r.v || '').toLowerCase(), m = /(dim|lun|mar|mer|jeu|ven|sam)\w*\s*(?:à|a|-|–)\s*(dim|lun|mar|mer|jeu|ven|sam)/.exec(s); if (m) { const a = DAYS.indexOf(m[1]), b = DAYS.indexOf(m[2]), o = []; for (let i = a; ; i = (i + 1) % 7) { o.push(i); if (i === b) break; } return o; } const o = DAYS.map((d, i) => s.includes(d) ? i : -1).filter((i) => i >= 0); return o.length ? o : null; }
-    if (r.k === 'news') { const s = String(r.v || '').toUpperCase(), o = ['FOMC', 'NFP', 'CPI'].filter((k) => s.includes(k)); return o.length ? o : null; }
+    if (r.k === 'news') { const s = String(r.v || '').toUpperCase(), o = ['FOMC', 'NFP', 'CPI', 'BCE', 'BoE'].filter((k) => s.includes(k.toUpperCase())); return o.length ? o : null; }
     if (r.k === 'fri') return hm(String(r.v || ''));
     return N(r.v);
   };

@@ -1,5 +1,5 @@
 // Worker : charge les données, fait tourner le code Pine par morceaux, simule les trades.
-importScripts('data.js', 'market.js', 'fasttime.js', 'engine.js', 'backtest.js', 'analysis.js', 'firms.js', 'optim.js');
+importScripts('data.js', 'market.js', 'fasttime.js', 'engine.js', 'backtest.js', 'analysis.js', 'report.js', 'firms.js', 'optim.js');
 const files = {}, series = {}, SIG = {}, fine = async (m) => MB.slice(await get(m.sym, +m.tf < 5 ? '1' : '5', m.from, m.to, m.years), m.from, m.to), base = new URL('../data/', self.location.href).href;
 let engine = null, stopId = 0;
 const load = (name) => files[name] ??= (async () => {
@@ -40,6 +40,8 @@ const ops = {
     };
     const B = MB.slice(await g(sym, tf), warm, T), r = await MB.runPine(engine, code, { sym, tf, get: g, warm, from: B.t[0], end: T, to: T, now: T, draw: true }); return [{ d: MB.zonesOnly(r.draw, r.sig, B), n: B.t.length }];
   },
+  // jusqu'où chaque trade est allé (bougies de 5 minutes)
+  async runup({ sym, years, list }) { const a = Math.min(...list.map((t) => t.t0)) - 60, b = Math.max(...list.map((t) => t.t1)) + 7200, B = MB.slice(await get(sym, '5', a, b, years), a, b); return [MB.excursion(B, list)]; },
   async sim({ sym, tf, from, to, years, S, cfg, cost, list }) {
     const B = MB.slice(await get(sym, +tf < 5 ? '1' : '5', from, to, years), from, to); let r = list ? MB.fromStrategy(MB.listSet(list, B, cfg), cost, B, cfg.tfMin) : MB.simulate(B, S, cfg, cost);
     if (list && cfg.rules) r = MB.filterRules(r, cfg.rules, cfg.risk || 1);

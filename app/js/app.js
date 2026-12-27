@@ -29,11 +29,12 @@
 
   // ---- chart
   const chart = new MB.Chart($('chart'), { down: (x, y, e) => App.down?.(x, y, e), move: (x, y, e) => App.move?.(x, y, e), up: (x, y, c) => App.up?.(x, y, c), hover: (x, y) => App.hover?.(x, y), tap: (x, y) => App.tap?.(x, y), bar: (i, d) => legend(i, d), trade: (t) => { sel = t && R ? R.sim.trades.indexOf(t) : -1; legendTrade(t); markRow(); }, view: (a) => { if (a < 60 && !App.replay?.on) older(); App.linked?.(); } });
-  let bars = null, barsFrom = 0, loading = 0;
+  let bars = null, barsFrom = 0, loading = 0, loadedP = Promise.resolve();
   const info = (s) => INDEX.m[s], range = (sym, tf) => { const m = info(sym); return { sym, tf, years: m.years, from: m.from, to: m.to + 1 }; };
-  async function loadBars(keep) {
-    const n = ++loading, m = info(S.sym), small = +S.tf < 5 && S.tf !== 'D', to = m.to + 1;
-    if (!keep) { barsFrom = small ? Math.max(m.from, to - (S.tf === '1' ? 120 : 365) * 1440) : m.from; bars = null; chart.d = null; chart.msg = 'Chargement des bougies…'; chart.draw(); }
+  const loadBars = (keep) => loadedP = load0(keep);
+  async function load0(keep) {
+    const n = ++loading, m = info(S.sym), small = +S.tf < 5 && S.tf !== 'D', W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
+    else if (!keep) { barsFrom = small ? Math.max(m.from, to - (S.tf === '1' ? 120 : 365) * 1440) : m.from; bars = null; chart.d = null; chart.msg = 'Chargement des bougies…'; chart.draw(); }
     try {
       const d = await rpc(0, { op: 'bars', sym: S.sym, tf: S.tf, years: m.years, from: barsFrom, to });
       if (n !== loading) return; bars = d; if (App.replay?.on) { chart.dec = MB.MARKETS[S.sym].dec; await App.replay.rebase(d); return; } chart.set(d, tfMin(S.tf), MB.MARKETS[S.sym].dec, keep); legend(d.t.length - 1, d); overlay(); App.barsReady?.();
@@ -60,7 +61,7 @@
   const POPS = {
     sym: () => ['Marché', Object.entries(MB.MARKETS).map(([k, m]) => `<button type="button" class="li" data-sym="${k}" aria-pressed="${k === S.sym}"><span><b>${k}</b> <small>${esc(m.n)}</small></span></button>`).join('')],
     tf: () => ['Timeframe', MB.TFS.map(([k, n]) => `<button type="button" class="li" data-tf="${k}" aria-pressed="${k === S.tf}">${n}</button>`).join('')],
-    ind: () => ['Affichage', [['lines', 'Courbes et signaux du code'], ['zones', 'Zones, lignes et textes du code'], ['trades', 'Trades du backtest (SL et TP)'], ['table', 'Tableau du code'], ['kz', 'Killzones ICT'], ['news', 'Heure des news (FOMC, NFP, CPI)']].map(([k, n]) => `<button type="button" class="li" role="checkbox" data-show="${k}" aria-checked="${!!(k === 'kz' || k === 'news' ? S[k] : S.show[k])}">${n}<span class="ck"></span></button>`).join('') + `<button type="button" class="li" role="checkbox" data-act="two" aria-checked="${!!S.two}">2 charts sur l’écran<span class="ck"></span></button>` + (R ? '' : '<p class="note">Lance d’abord un backtest pour voir ton code sur le chart.</p>')],
+    ind: () => ['Affichage', [['lines', 'Courbes et signaux du code'], ['zones', 'Zones, lignes et textes du code'], ['trades', 'Trades du backtest (SL et TP)'], ['table', 'Tableau du code'], ['kz', 'Killzones ICT'], ['news', 'Heure des news']].map(([k, n]) => `<button type="button" class="li" role="checkbox" data-show="${k}" aria-checked="${!!(k === 'kz' || k === 'news' ? S[k] : S.show[k])}">${n}<span class="ck"></span></button>`).join('') + `<button type="button" class="li" role="checkbox" data-act="two" aria-checked="${!!S.two}">2 charts sur l’écran<span class="ck"></span></button>` + (R ? '' : '<p class="note">Lance d’abord un backtest pour voir ton code sur le chart.</p>')],
     theme: () => ['Thème du chart', `<div class="cards">${Object.entries(THEMES).map(([k, [n, t]]) => `<button type="button" class="card" data-theme="${k}" aria-pressed="${S.theme === k}">${mini(t)}${n}</button>`).join('')}</div>` + [['bg', 'Fond'], ['up', 'Bougie qui monte'], ['dn', 'Bougie qui descend']].map(([k, n]) => `<div class="f"><label for="c_${k}">${n}</label><input type="color" id="c_${k}" data-col="${k}" value="${theme()[k]}"></div>`).join('') + `<button type="button" class="li" role="checkbox" data-grid aria-checked="${!!theme().grid}">Grille<span class="ck"></span></button>`],
     set: () => ['Réglages', `<div class="f"><label for="sAcc">Compte ($)</label><input type="text" inputmode="decimal" id="sAcc" value="${nb(S.acc)}"></div><div class="f"><label for="sRisk">Risque par trade (%)</label><input type="text" inputmode="decimal" id="sRisk" value="${String(S.risk).replace('.', ',')}"></div><div class="f"><label for="sTz">Heure affichée</label><select id="sTz">${[['America/New_York', 'New York'], ['Africa/Casablanca', 'Maroc'], ['Europe/London', 'Londres'], ['UTC', 'UTC']].map(([k, n]) => `<option value="${k}"${k === S.tz ? ' selected' : ''}>${n}</option>`).join('')}</select></div><p class="note">Données de ${S.sym} : du ${day(info(S.sym).from)} au ${day(info(S.sym).to)}.${info(S.sym).holes.length ? ' Il manque des bougies de mars à juillet 2023.' : ''}</p>${App.cloud?.on ? App.cloud.html() : `<p class="note">${Store.online ? 'Tes codes, sessions, dessins et notes sont enregistrés en ligne : les mêmes sur le PC et le téléphone.' : 'Tes codes, sessions, dessins et notes sont enregistrés sur cet appareil.'}</p>`}${App.device?.html() || ''}<h3>Sauvegarde</h3><div class="kinds bk"><button type="button" data-act="bkSave">Tout sauvegarder</button><label class="b line file"><input id="bkFile" type="file" accept=".json,application/json">Restaurer</label></div><p class="note">Un fichier avec toutes tes stratégies, règles, notes, dessins et sessions. Il marche aussi dans la version HTML.</p>`],
     date: () => ['Aller à une date', `<div class="f"><label for="gD">Date</label><input type="date" id="gD" min="${iso(info(S.sym).from)}" max="${iso(info(S.sym).to)}" value="${iso(bars ? chart.timeAt(Math.min(bars.t.length - 1, chart.right - chart.pw / chart.bw / 2)) : info(S.sym).to)}"></div><div class="f"><label for="gT">Heure</label><input type="time" id="gT" value="09:30"></div><button type="button" class="b blue big" data-go>Aller</button><button type="button" class="b line" data-last>Dernière bougie</button>`]
@@ -70,9 +71,9 @@
   let pop = null;
   function openPop(k, btn) {
     if (pop === k || !k || !INDEX) { closePop(); return; }
-    closePop(); pop = k; const [t, h] = POPS[k](), el = document.createElement('div'); el.className = 'pop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t);
+    closePop(); $('toast').hidden = true; pop = k; const [t, h] = POPS[k](), el = document.createElement('div'); el.className = 'pop'; el.dataset.k = k; el.dataset.w = { order: 400, replay: 420, jr: 400, goto: 350, news: 350, inds: 350 }[k] || 320; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t);
     el.innerHTML = `<div class="t"><h2>${t}</h2><button type="button" class="b ic" data-close aria-label="Fermer"><i class="i x"></i></button></div>${h}`;
-    if (!phone() && btn) { const m = $('pops').getBoundingClientRect(), r = btn.getBoundingClientRect(); if (k === 'date') { el.style.top = 'auto'; el.style.bottom = '8px'; } el.style.left = Math.max(8, Math.min(m.width - 328, r.left - m.left)) + 'px'; }
+    if (!phone() && btn?.closest('#side')) { el.style.left = $('side').offsetWidth + 8 + 'px'; el.style.top = 'auto'; el.style.bottom = '8px'; } else if (!phone() && btn) { const m = $('pops').getBoundingClientRect(), r = btn.getBoundingClientRect(); if (k === 'date') { el.style.top = 'auto'; el.style.bottom = '8px'; } el.style.left = Math.max(8, Math.min(m.width - el.dataset.w - 8, r.left - m.left)) + 'px'; }
     else if (k === 'date') { el.style.top = 'auto'; el.style.bottom = '8px'; }
     if (!phone() && !btn) { el.style.left = 'calc(50% - 180px)'; el.style.width = '360px'; }
     $('pops').append(el); btn?.classList.add('on'); btn?.setAttribute('aria-expanded', 'true'); openPop.btn = btn; if (phone()) { el.tabIndex = -1; el.focus({ preventScroll: true }); } else el.querySelector('.li[aria-pressed=true],.li,input,select')?.focus({ preventScroll: true });
@@ -82,8 +83,7 @@
   let tt = 0; const toast = (s, ms = 4500) => { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, ms); };
 
   function setSym(sym, tf) {
-    if (App.replay?.on && sym !== S.sym) { toast('Quitte le replay pour changer de marché.'); return; }
-    const ch = sym !== S.sym || tf !== S.tf; S.sym = sym; S.tf = tf; saveSet(); heads();
+        const ch = sym !== S.sym || tf !== S.tf; S.sym = sym; S.tf = tf; saveSet(); heads();
     if (ch) { legendTrade(null); if (R && (R.sym !== sym || R.tf !== tf)) { chart.setTrades(R.sym === sym && R.sim ? R.sim.trades : []); chart.setOverlay(null); $('ptable').hidden = true; } loadBars(); chip(); }
   }
   function heads() {
@@ -222,7 +222,7 @@
     $('chip').innerHTML = `<i class="i ind"></i><span>${esc(R.name)} <b class="${cl(st.net)}">${U(st.net)}</b> <em>${nb(st.wr, 1)} %, ${st.n} trades</em></span>`; peek();
   }
   const peek = () => { if (phone()) { place(); $('peek').innerHTML = `<s></s><span class="chip">${$('chip').innerHTML}</span>`; } };
-  const page = (p) => { app.dataset.page = p; closePop(); if (p === 'home') App.showHome?.(); if (p === 'admin') App.showAdmin?.(); if (p === 'strat') App.showStrat?.(); if (p === 'labo') App.showLab?.(); if (p === 'pine') fillPine(); else if (!R) chip(); App.navs?.(); App.turn?.(); };
+  const page = (p) => { app.dataset.page = p; closePop(); if (p === 'home') App.showHome?.(); if (p === 'admin') App.showAdmin?.(); if (p === 'strat') App.showStrat?.(); if (p === 'sess') App.showSessions?.(); if (p === 'check') App.showChecks?.(); if (p === 'journal') App.showJournal?.(); if (p === 'ana') App.showAna?.(); if (p === 'labo') App.showLab?.(); if (p === 'pine') fillPine(); else if (!R) chip(); App.navs?.(); App.turn?.(); };
   // résultats : sheet = 0 fermé (une ligne sur le téléphone), 1 moitié, 2 tout l'écran
   let sheet = 0; const resOn = () => phone() ? sheet > 0 && !!R : !$('res').hidden;
   const place = () => { const el = $('res'), ph = phone(), w = wide(); app.dataset.side = ph ? '' : w ? 'bottom' : 'right'; el.classList.toggle('nw', !w); if (ph) { el.hidden = !R?.sim && !App.replay?.on; app.dataset.sheet = el.hidden ? '' : sheet; el.style.height = ''; } else { app.dataset.sheet = ''; el.style.height = ''; } $('resW').innerHTML = `<i class="i ${w ? 'sdr' : 'sdb'}"></i>`; $('resW').title = w ? 'Mettre à droite du chart' : 'Mettre en bas du chart'; $('resW').setAttribute('aria-label', $('resW').title); };
@@ -238,7 +238,7 @@
   }
   function render() {
     const rp = R?.kind === 'replay'; if (rp && tab === 'map') tab = 'acc'; if (!rp && tab === 'acc') tab = 'sum';
-    $('resTabs').innerHTML = [...(rp ? [['acc', 'Compte']] : []), ['sum', 'Résumé'], ['mon', 'Par mois'], ['tr', 'Trades'], ...(rp ? [] : [['map', 'Signaux']])].map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${k === tab}">${n}</button>`).join('');
+    $('resTabs').innerHTML = [...(rp ? [['acc', 'Positions'], ['tr', 'Fermées']] : []), ['sum', 'Résumé'], ['mon', 'Par mois'], ...(rp ? [] : [['tr', 'Trades']]), ...(rp ? [] : [['map', 'Signaux']])].map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${k === tab}">${n}</button>`).join('');
     const B = $('resB');
     if (!R?.sim) { $('resT').textContent = 'Résultats'; $('resD').textContent = ''; B.innerHTML = '<p class="note" style="padding:16px 0">Pas encore de résultat. Ouvre « Code Pine », colle ton code et lance le backtest.</p>'; return; }
     $('resT').textContent = R.name; $('resD').textContent = rp && chart.hideDate ? `${R.sym}, date cachée` : `${R.sym} ${TFN[R.tf]}, du ${day(R.from)} au ${day(R.to - 1)}`;
@@ -286,6 +286,7 @@
   }
   let shown = 100;
   function rTr(B) {
+    if (R.kind === 'replay' && App.rClosed) { App.rClosed(B); return; }
     const T = R.sim.trades, n = T.length, f = (x) => Number.isFinite(x) ? chart.fmt(x) : '–', ps = narrow(), rows = []; const dc = chart.dec; chart.dec = MB.MARKETS[R.sym].dec;
     for (let i = n - 1; i >= Math.max(0, n - shown); i--) { const t = T[i], r = R.sim.stats.unit === 'R' ? t.r : t.pc; rows.push(`<tr data-i="${i}" tabindex="0"${i === sel ? ' class="sel"' : ''}><td class="l">${chart.when(t.t0).replace(/ (\d{4}),/, ps ? ',' : ' $1,')}</td><td class="l">${t.d > 0 ? 'Achat' : 'Vente'}</td><td class="pc">${f(t.e)}</td><td class="pc">${f(t.sl)}</td><td class="pc">${f(t.tp)}</td><td class="l pc">${t.x == null ? 'ouvert' : esc(t.how)}</td><td class="pc">${t.t1 ? dur(t.t1 - t.t0) : '–'}</td><td class="${cl(r)}"><b>${t.x == null ? 'ouvert' : U(r, 2)}</b></td></tr>`); }
     chart.dec = dc;
@@ -306,12 +307,12 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
 <div class="f"><label for="mEx">Sortie demandée par le code</label><select id="mEx" data-m="ex"><option value="">Non</option>${ev.filter(([, e]) => e.side === 0).map(([k, e]) => `<option value="${esc(k)}"${k === c.ex ? ' selected' : ''}>${esc(e.label)}</option>`).join('')}</select></div>
 <div class="f"><label for="mFl">Fermer au signal inverse</label><select id="mFl" data-m="flip"><option value="">Non</option><option value="1"${c.flip ? ' selected' : ''}>Oui</option></select></div></div><button type="button" class="b line" data-auto style="margin-top:12px">Remettre le choix automatique</button>`;
   }
-  const gotoTrade = (i) => { const t = R?.sim?.trades[i]; if (!t) return; if (app.dataset.page !== 'chart') page('chart'); if (phone() && sheet === 2) { sheet = 1; place(); } if (R.kind === 'replay') { sel = i; chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); return; } sel = i; if (S.sym !== R.sym || S.tf !== R.tf) setSym(R.sym, R.tf); const f = () => { if (!bars) return setTimeout(f, 120); if (t.t0 < bars.t[0] && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t.t0 - 20000); return loadBars(true).then(f); } chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); }; f(); };
+  const gotoTrade = (i) => { const t = R?.sim?.trades[i]; if (!t) return; if (app.dataset.page !== 'chart') page('chart'); if (phone() && sheet === 2) { sheet = 1; place(); } if (R.kind === 'replay') { if (t.sym && t.sym !== S.sym) { setSym(t.sym, S.tf); App.loaded().then(() => setTimeout(() => { const j = chart.trades.find((q) => q.nk === t.nk); if (j) { chart.sel = j; chart.goTo(j.t0, j.t1); legendTrade(j); } }, 60)); return; } sel = i; chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); return; } sel = i; if (S.sym !== R.sym || S.tf !== R.tf) setSym(R.sym, R.tf); const f = () => { if (!bars) return setTimeout(f, 120); if (t.t0 < bars.t[0] && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t.t0 - 20000); return loadBars(true).then(f); } chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); }; f(); };
 
   // ---- actions
   document.addEventListener('click', (e) => {
     const q = (s) => e.target.closest(s); let x;
-    if ((x = q('[data-pop]'))) { if (app.dataset.page !== 'chart' && x.dataset.pop !== 'set') page('chart'); openPop(x.dataset.pop, x); return; }
+    if ((x = q('[data-pop]'))) { if (app.dataset.page !== 'chart' && !['set', 'menu'].includes(x.dataset.pop)) page('chart'); openPop(x.dataset.pop, x); return; }
     if (pop && !q('.pop') && !q('#pops') && !(pop === 'order' && q('#chart'))) closePop();
     if ((x = q('[data-act]'))) { App.acts[x.dataset.act]?.(x, e); return; }
     if (q('[data-close]')) closePop();
@@ -338,7 +339,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     else if (q('#newB')) { draft = VIDE(); saveDraft(); showErr(); fillPine(); $('src').focus(); }
     else if (q('#delB')) App.askDel(draft.id);
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (pop) closePop(); else if (App.escape?.()) { /* outil annulé */ } else if (app.dataset.page !== 'chart' && !phone()) page('chart'); } else App.key?.(e); if (e.key === 'Enter' && e.target.matches?.('tr[data-i]')) gotoTrade(+e.target.dataset.i); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (pop) closePop(); else if (App.escape?.()) { /* outil annulé */ } } else App.key?.(e); if (e.key === 'Enter' && e.target.matches?.('tr[data-i]')) gotoTrade(+e.target.dataset.i); });
   document.addEventListener('change', (e) => {
     const t = e.target, v = t.value;
     if (t.id === 'oSym') { setDraft({ sym: v, sp: null }); costs(); } else if (t.id === 'oTf') { setDraft({ tf: v }); srcInfo(); } else if (t.id === 'oPer') { setDraft({ per: v }); srcInfo(); }
@@ -376,7 +377,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     if (!draft.src && !draft.id && !R && !running && !seen) { seen = true; const k = Object.keys(Store.c.codes).sort((a, b) => (Store.c.codes[b].at || 0) - (Store.c.codes[a].at || 0))[0]; if (k) { openCode(k); if (INDEX) setSym(draft.sym, draft.tf); else { S.sym = draft.sym; S.tf = draft.tf; } chip(); } }
     if (app.dataset.page === 'pine') fillPine();
   });
-  Object.defineProperties(App, Object.getOwnPropertyDescriptors({ lastOf, costFor, calc, S, $, app, esc, nb, sg, toNum, MOIS, TFN, tfMin, phone, saveSet, toast, rpc, chart, POPS, openPop, closePop, rePop, setSym, page, info, day, iso, dur, cl, theme, legend, legendTrade, heads, chip, render, openRes, overlay, loadBars, run, openCode, fillPine, showErr, isStrat, bare, gotoTrade, U, drawEq, keep, setDraft, spread, swapOf, resOn, narrow, place, peek, explain, auto, CAP, NW, halt: () => { for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); }, 
+  Object.defineProperties(App, Object.getOwnPropertyDescriptors({ lastOf, costFor, calc, applyTheme, S, $, app, esc, nb, sg, toNum, MOIS, TFN, tfMin, phone, saveSet, toast, rpc, chart, POPS, openPop, closePop, rePop, setSym, page, info, day, iso, dur, cl, theme, legend, legendTrade, heads, chip, render, openRes, overlay, loadBars, run, loaded: async () => { for (;;) { const p = loadedP; await p; if (p === loadedP) return; } }, openCode, fillPine, showErr, isStrat, bare, gotoTrade, U, drawEq, keep, setDraft, spread, swapOf, resOn, narrow, place, peek, explain, auto, CAP, NW, halt: () => { for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); }, 
     get bars() { return bars; }, get R() { return R; }, set R(v) { R = v; }, get tab() { return tab; }, set tab(v) { tab = v; }, get draft() { return draft; }, set draft(v) { draft = v; saveDraft(); }, get INDEX() { return INDEX; }, set sel(v) { sel = v; }, get running() { return running; },
     needBars: async (t) => { if (bars && t < bars.t[0] + 40 * tfMin(S.tf) && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t - 60 * 1440); await loadBars(true); } } }));
   Store.init();
