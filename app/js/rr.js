@@ -37,7 +37,7 @@
 
   // ---- les réglages : une case pour le RR, des boutons pour les sessions, avec les heures du Maroc
   // les sessions suivent le marché (New York). Elles s'affichent dans l'heure choisie dans Réglages, et le changement d'heure est compté tout seul
-  const TZ = { 'America/New_York': 'de New York', 'Africa/Casablanca': 'du Maroc', 'Europe/London': 'de Londres', UTC: 'UTC' }, off = (t) => MB.tzOffset(S.tz, t) - MB.nyOffset(t), nowM = () => Math.floor(Store.now() / 6e4), hr = (m) => h1((m + off(nowM()) + 2880) % 1440), tzN = () => 'heure ' + (TZ[S.tz] || TZ.UTC);
+  const TZ = { 'America/New_York': 'de New York', 'Africa/Casablanca': 'du Maroc', 'Europe/London': 'de Londres', 'Europe/Paris': 'de Paris', 'Asia/Dubai': 'de Dubaï', 'Asia/Tokyo': 'de Tokyo', 'Australia/Sydney': 'de Sydney', 'America/Chicago': 'de Chicago', UTC: 'UTC' }, off = (t) => MB.tzOffset(S.tz, t) - MB.nyOffset(t), nowM = () => Math.floor(Store.now() / 6e4), hr = (m) => h1((m + off(nowM()) + 2880) % 1440), tzN = () => 'heure ' + (TZ[S.tz] || TZ.UTC);
   App.sesHrs = (k) => { const x = MB.SES.find((q) => q[0] === k); return `${hr(x[2])} à ${hr(x[3])}`; }; App.tzName = tzN;
   const season = () => { const n = nowM(), d = off(n + 262800) - off(n); return d ? ` ${MB.nyOffset(n) === -300 ? 'En été' : 'En hiver'}, c’est ${Math.abs(d) / 60}h plus ${d < 0 ? 'tôt' : 'tard'} : l’app s’en occupe toute seule.` : ''; };
   App.setTz = (v) => { S.tz = v; App.saveSet(); App.chart.tz = v; App.chart.draw(); App.render(); told(); };

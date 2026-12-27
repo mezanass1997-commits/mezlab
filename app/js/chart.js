@@ -31,15 +31,19 @@
       this.draw(true);
     }
     // ---- données
+    // charts sans le temps (Renko, Kagi…) : raw = vraies bougies, d = briques. Refait seulement si une bougie ou le réglage change
+    shape(d) { const v = this.v; if (!d || !MB.SPE?.[v.ty]) { this.raw = null; this.ri = null; return d; } const n = d.t.length, k = [v.ty, v.bx?.[v.ty] || 0, d.t.byteOffset, n, d.h[n - 1], d.l[n - 1], d.c[n - 1]].join(), m = this._sh; let q = m && m.k === k && m.b === d.t.buffer ? m.q : null; if (!q) { q = MB.trans(d, v.ty, v.bx?.[v.ty]); this._sh = { k, b: d.t.buffer, q }; } this.raw = d; this.ri = q.ri; return q; }
+    setView(v) { const a = this.v, k = (q) => MB.SPE?.[q.ty] ? q.ty + (q.bx?.[q.ty] || 0) : ''; this.v = v; if (k(a) !== k(v) && this.d) { const raw = this.raw || this.d, n = this.d.t.length, end = this.right >= n - 1, t = this.timeAt(Math.min(n - 1, this.right)); this.d = this.shape(raw); if (end) this.end(); else { this.right = this.indexOf(t); this.clamp(); } this.auto = true; this.sel = null; this.idx(); } this.draw(); }
+    get lastC() { const d = this.raw || this.d; return d.c[d.c.length - 1]; }
     set(d, tfMin, dec, keep) {
-      const old = keep && this.tf === tfMin && this.d?.t.length ? this.d : null, k = old ? MB.find(d.t, old.t[0]) : -1;
+      d = this.shape(d); const old = keep && !this.raw && this.tf === tfMin && this.d?.t.length ? this.d : null, k = old ? MB.find(d.t, old.t[0]) : -1;
       if (old && d.t[k] === old.t[0]) { this.d = d; this.dec = dec; if (k) { this.right += k; this.moved?.(k); for (const l of this.layers) l.moved?.(k); } this.idx(); this.draw(); return; } // plus de passé : l'écran, l'échelle et le geste en cours restent pareils
       const t = keep && this.d ? this.timeAt(this.right) : null;
       this.d = d; this.tf = tfMin; this.dec = dec; this.sel = keep ? this.sel : null;
       if (t != null) this.right = this.indexOf(t); else this.end();
       this.auto = true; this.idx(); this.draw();
     }
-    view(d) { this.d = d; this.draw(); } // replay : les mêmes bougies, coupées à l'heure du replay
+    view(d) { this.d = this.shape(d); if (this.raw) this.idx(); this.draw(); } // replay : les mêmes bougies, coupées à l'heure du replay
     follow() { const n = this.d.t.length, v = this.pw / this.bw; const r = (this.room || 0) / this.bw; if (n > this.right - Math.max(v * .06, r) || n < this.right - v * .95) this.right = n + Math.max(v * .12, r); }
     end() { if (this.d) { this.right = this.d.t.length + Math.max(Math.min(12, this.pw / this.bw * .12), (this.room || 0) / this.bw); this.draw(); } }
     get pw() { return Math.max(50, (this.W || 300) - this.axW); }
@@ -52,7 +56,7 @@
       for (const o of [this.ov, this.oi]) if (o) for (const l of o.lines) for (const s of l.seg) s.i0 = this.start(s);
     }
     // place de la première valeur d'une courbe. Si elle commence avant les bougies du chart : place négative, comptée avec les bougies du code (s.T), ou hors du chart si on ne les a pas encore
-    start(s) { const T = this.d.t; return !T.length || s.t >= T[0] ? MB.find(T, s.t) : s.T ? MB.find(s.T, s.t) - MB.find(s.T, T[0]) : Infinity; }
+    start(s) { const T = (this.raw || this.d).t; return !T.length || s.t >= T[0] ? MB.find(T, s.t) : s.T ? MB.find(s.T, s.t) - MB.find(s.T, T[0]) : Infinity; }
     indexOf(t) {
       const T = this.d.t, n = T.length; if (!n) return 0;
       if (t >= T[n - 1]) return n - 1 + (t - T[n - 1]) / this.tf;
@@ -86,7 +90,7 @@
       const c = this.cv, P = new Map(); let mode = null, sx = 0, sy = 0, r0 = 0, moved = false, pinch = 0, ya = 0, yb = 0, hold = 0, touch = false, V = [], fly = 0; const still = () => { cancelAnimationFrame(fly); fly = 0; }; this.moved = (k) => { r0 += k; };
       const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       c.addEventListener('pointerdown', (e) => {
-        const [x, y] = pos(e); touch = e.pointerType !== 'mouse'; this.shift = e.shiftKey; still(); V = []; if (e.button === 2) return; c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;
+        const [x, y] = pos(e); touch = e.pointerType !== 'mouse'; this.shift = e.shiftKey; this.ctrl = e.ctrlKey || e.metaKey; still(); V = []; if (e.button === 1) { e.preventDefault(); this.on.mid?.(x, y); return; } if (e.button === 2) return; c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;
         if (P.size === 1 && this.v.plus && this.cross && x <= this.pw && x > this.pw - (touch ? 34 : 24) && Math.abs(y - this.cross[1]) < (touch ? 20 : 12) && y < this.mainH) { mode = 'plus'; sx = x; sy = this.cross[1]; return; }
         if (P.size === 2) { if (mode === 'ext') this.on.up?.(sx, sy, true); clearTimeout(hold); const [a, b] = [...P.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); mode = 'pinch'; this.cross = null; return; }
         sx = x; sy = y; r0 = this.right; ya = this.y0; yb = this.y1; mode = x > this.pw ? 'price' : y > this.H - this.axH ? 'time' : 'pan'; if (this.edge(y, e.pointerType !== 'mouse')) { mode = 'split'; return; }
@@ -94,14 +98,14 @@
         if (e.pointerType !== 'mouse') { if (this.cross && mode === 'pan') this.cross = null; hold = setTimeout(() => { if (!moved && mode === 'pan') { mode = 'cross'; this.cross = [sx, sy]; this.draw(); } }, 330); }
       });
       c.addEventListener('pointermove', (e) => {
-        const [x, y] = pos(e); this.shift = e.shiftKey;
+        const [x, y] = pos(e); this.shift = e.shiftKey; this.ctrl = e.ctrlKey || e.metaKey;
         if (P.has(e.pointerId)) P.set(e.pointerId, [x, y]);
         if (!this.d) return;
         if (mode === 'pinch' && P.size === 2) { const [a, b] = [...P.values()], q = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch > 10) this.zoom(q / pinch, (a[0] + b[0]) / 2); pinch = q; return; }
         if (mode === 'ext') { this.on.move?.(Math.min(x, this.pw - 1), Math.max(0, Math.min(y, this.H - this.axH)), e); this.draw(); return; }
         if (!mode) { if (e.pointerType === 'mouse') { this.cross = x < this.pw && y < this.H - this.axH ? [x, y] : null; c.style.cursor = this.edge(y) ? 'row-resize' : x > this.pw ? 'ns-resize' : y > this.H - this.axH ? 'ew-resize' : this.on.hover?.(x, y) || 'crosshair'; this.draw(); } return; }
         if (Math.hypot(x - sx, y - sy) > 5) { moved = true; clearTimeout(hold); }
-        if (mode === 'split') { const m = this.panes.length; this.paneK = Math.max(.08, Math.min(.4, (this.H - this.axH - y) / m / (this.H - this.axH))); this.on.split?.(this.paneK); this.draw(); return; } // séparateur : change la hauteur des panneaux
+        if (mode === 'split') { const i = this.cutI, q = this.panes[i], u = this.panes[i - 1], a = this.area || 1, b = q.y0 + q.h, z = Math.max(u ? u.y0 + 40 : a * .25, Math.min(b - 40, y)); this.pk = { ...this.pk, [q.id]: (b - z) / a, ...(u ? { [u.id]: (z - u.y0) / a } : {}) }; this.on.split?.(this.pk); this.draw(true); return; } // séparateur : change la hauteur des panneaux
         if (mode === 'cross') { this.cross = [Math.min(x, this.pw - 1), y]; this.draw(); return; }
         if (!moved) return;
         if (mode === 'pan') { V.push([performance.now(), x]); if (V.length > 6) V.shift(); this.right = r0 - (x - sx) / this.bw; if (!this.auto) { const A = this.fw(ya), B = this.fw(yb), k = (y - sy) / this.ph * (B - A) * (this.v.inv ? -1 : 1); this.y0 = this.bk(A + k); this.y1 = this.bk(B + k); } this.cross = e.pointerType === 'mouse' ? [x, y] : null; this.clamp(); this.draw(); }
@@ -128,11 +132,11 @@
       c.addEventListener('dblclick', (e) => { const [x, y] = pos(e); if (x > this.pw) this.auto = true; else this.on.dbl?.(x, y); this.draw(); });
       c.addEventListener('contextmenu', (e) => { e.preventDefault(); if (touch || !this.d) return; const [x, y] = pos(e); this.on.menu?.(x, y, e, x > this.pw ? 'price' : 'chart'); });
       c.addEventListener('keydown', (e) => {
-        const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (this.on.keys?.(e)) return; const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
         if (s) { this.right += s * Math.max(1, this.pw / this.bw * .08); this.clamp(); this.draw(); e.preventDefault(); } else if (e.key === '+' || e.key === '=') this.zoom(1.2, this.pw * .7); else if (e.key === '-') this.zoom(1 / 1.2, this.pw * .7); else if (e.key === 'End') this.end();
       });
     }
-    edge(y, fat) { return !!this.panes.length && Math.abs(y - this.panes[0].y0) < (fat ? 11 : 5); }
+    edge(y, fat) { const i = this.panes.findIndex((q) => Math.abs(y - q.y0) < (fat ? 11 : 5)); if (i >= 0) this.cutI = i; return i >= 0; }
     hit(x, y) {
       if (!this.show.trades) return null;
       let b = null;
@@ -153,7 +157,7 @@
       c.setTransform(this.k, 0, 0, this.k, 0, 0); c.fillStyle = T.bg; c.fillRect(0, 0, W, H); c.font = FONT; c.textBaseline = 'middle';
       const d = this.d; if (!d || !d.t.length || this.wait) { c.fillStyle = txt; c.textAlign = 'center'; c.fillText(this.wait ? 'Chargement…' : this.msg || '', W / 2, H / 2); return; }
       const pw = this.pw, n = d.t.length, OL = [this.show.lines && this.ov, this.oi].filter(Boolean), OZ = [this.show.zones && this.ov, this.oi].filter(Boolean), sub = OL.some((o) => o.lines.some((l) => l.pane === 1 && l.seg.length));
-      const area = H - this.axH, subH = sub ? Math.round(area * .24) : 0, ex = this.panes = this.layers.flatMap((l) => l.panes?.() || []), exH = ex.length ? Math.round(Math.min(Math.max(56, area * this.paneK), area * .6 / ex.length)) : 0, main = this.mainH = area - subH - exH * ex.length;
+      const area = H - this.axH, subH = sub ? Math.round(area * .24) : 0, ex = this.panes = this.layers.flatMap((l) => l.panes?.() || []), hs = ex.map((q) => Math.max(40, area * (this.pk?.[q.id] ?? Math.max(56 / area, Math.min(this.paneK, .6 / ex.length))))), sumH = hs.reduce((a, b) => a + b, 0), fit = Math.min(1, area * .75 / (sumH || 1)), eh = hs.map((v) => Math.round(v * fit)), main = this.mainH = area - subH - eh.reduce((a, b) => a + b, 0); this.area = area;
       this.top = 10; this.ph = main - 20;
       const a = Math.max(0, Math.floor(this.I(0)) - 1), b = Math.min(n - 1, Math.ceil(this.I(pw)) + 1);
       if (this.auto) {
@@ -180,11 +184,11 @@
       for (const o of OZ) this.zones(c, o, a, b, false);
       if (this.show.trades) this.tradeMarks(c, a, b, T, light);
       for (const l of this.layers) l.over?.(c, a, b, txt, main, light);
-      const lp = d.c[n - 1], ly = this.Y(lp); if (this.v.lp) { c.strokeStyle = txt; c.lineWidth = 1; c.setLineDash([1, 4]); c.beginPath(); c.moveTo(0, ly); c.lineTo(pw, ly); c.stroke(); c.setLineDash([]); }
+      const lp = this.lastC, ly = this.Y(lp); if (this.v.lp) { c.strokeStyle = txt; c.lineWidth = 1; c.setLineDash([1, 4]); c.beginPath(); c.moveTo(0, ly); c.lineTo(pw, ly); c.stroke(); c.setLineDash([]); }
       if (this.ghost != null && !this.cross) { const x = this.X(this.indexOf(this.ghost)); c.strokeStyle = txt; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, main); c.stroke(); c.setLineDash([]); } // même heure que l'autre chart
       c.restore();
       if (sub) this.subPane(c, { lines: OL.flatMap((o) => o.lines), h: OL.flatMap((o) => o.h) }, a, b, main, subH, pw, txt, line);
-      ex.forEach((q, k) => { q.y0 = main + subH + exH * k; q.h = exH; c.save(); c.beginPath(); c.rect(0, q.y0, pw, exH); c.clip(); q.draw(c, a, b, pw, txt, light); c.restore(); c.setLineDash([]); c.font = FONT; });
+      let yp = main + subH; ex.forEach((q, k) => { q.y0 = yp; q.h = eh[k]; yp += eh[k]; c.save(); c.beginPath(); c.rect(0, q.y0, pw, q.h); c.clip(); q.draw(c, a, b, pw, txt, light); c.restore(); c.setLineDash([]); c.font = FONT; });
       // axes
       c.fillStyle = T.bg; c.fillRect(pw, 0, this.axW, H); c.fillRect(0, H - this.axH, W, this.axH);
       c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, H - this.axH + .5); c.lineTo(W, H - this.axH + .5); c.stroke();
@@ -223,7 +227,11 @@
       for (let i = Math.min(q.k, n - 1); i < n; i++) { q.c[i] = (d.o[i] + d.h[i] + d.l[i] + d.c[i]) / 4; q.o[i] = i ? (q.o[i - 1] + q.c[i - 1]) / 2 : (d.o[i] + d.c[i]) / 2; } q.k = Math.max(0, n - 1); return q;
     }
     body(c, d, a, b, T, main) {
-      const ty = this.v.ty; if (ty === 'c') return this.candles(c, d, a, b, T);
+      const ty = this.v.ty; if (ty === 'c' || ty === 'rk' || ty === 'lb' || ty === 'rg') return this.candles(c, d, a, b, T);
+      if (ty === 'kg' || ty === 'pf') return this.points(c, d, a, b, T, ty);
+      if (ty === 'vc') { if (!d.v || this.bw < 3) return this.candles(c, d, a, b, T); let m = 0; for (let i = a; i <= b; i++) if (d.v[i] > m) m = d.v[i]; for (let i = a; i <= b; i++) { const up = d.c[i] >= d.o[i], w = Math.max(1, this.bw * .96 * (.12 + .88 * d.v[i] / (m || 1))), x = this.X(i), y1 = this.Y(d.o[i]), y2 = this.Y(d.c[i]), p = this.Y(d.h[i]), q = this.Y(d.l[i]), bor = up ? T.ub || T.up : T.db || T.dn; c.fillStyle = (up ? T.uw : T.dw) || bor; c.fillRect(x - .5, Math.min(p, q), 1, Math.max(1, Math.abs(q - p))); c.fillStyle = up ? T.up : T.dn; c.fillRect(x - w / 2, Math.min(y1, y2), w, Math.max(1, Math.abs(y2 - y1))); if (bor !== c.fillStyle && w > 4) { c.strokeStyle = bor; c.lineWidth = 1; c.strokeRect(x - w / 2, Math.min(y1, y2), w, Math.max(1, Math.abs(y2 - y1))); } } return; }
+      if (ty === 'co') { const w = Math.max(.7, this.bw * .72), jump = this.bw < .8 ? Math.ceil(.8 / this.bw) : 1, y0 = this.v.inv ? 0 : main; for (const up of [true, false]) { c.fillStyle = up ? T.up === '#ffffff' ? '#089981' : T.up : T.dn; c.beginPath(); for (let i = a; i <= b; i += jump) if ((d.c[i] >= (i ? d.c[i - 1] : d.o[i])) === up) { const y = this.Y(d.c[i]); c.rect(this.X(i) - w / 2, Math.min(y, y0), w, Math.abs(y0 - y)); } c.fill(); } return; }
+      if (ty === 'hc') { const j = this.bw < .8 ? Math.ceil(.8 / this.bw) : 1, I = []; for (let i = a; i <= b; i += j) I.push(i); const ln = (v, f) => I.forEach((i, k) => k || f ? c.lineTo(this.X(i), this.Y(v[i])) : c.moveTo(this.X(i), this.Y(v[i]))), U = '#089981', N = '#f23645'; for (const [v, k] of [[d.h, U], [d.l, N]]) { c.beginPath(); ln(v); for (let z = I.length - 1; z >= 0; z--) c.lineTo(this.X(I[z]), this.Y(d.c[I[z]])); c.closePath(); c.fillStyle = k + '2e'; c.fill(); c.beginPath(); ln(v); c.strokeStyle = k; c.lineWidth = 1; c.stroke(); } c.beginPath(); ln(d.c); c.strokeStyle = this.v.lc; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke(); return; }
       if (ty === 'ha') { const q = this.ha(d), n = d.t.length, h = new Float64Array(b - a + 1), l = new Float64Array(b - a + 1); for (let i = a; i <= b; i++) { h[i - a] = Math.max(d.h[i], q.o[i], q.c[i]); l[i - a] = Math.min(d.l[i], q.o[i], q.c[i]); } void n; const of = (v) => new Proxy(v, { get: (z, k) => z[k - a] }); return this.candles(c, { o: q.o, c: q.c, h: of(h), l: of(l) }, a, b, T); }
       const w = this.bw, jump = w < .8 ? Math.ceil(.8 / w) : 1, X = (i) => this.X(i), wide = Math.max(1, w > 4 ? Math.floor(w * .72) : w * .7);
       if (ty === 'b' || ty === 'hl') { if (w < 1.6) return this.candles(c, d, a, b, T); for (const up of [true, false]) { c.fillStyle = up ? T.uw || T.ub || T.up : T.dw || T.dn; c.beginPath(); const k = Math.max(1, Math.min(3, Math.round(w * .16))); for (let i = a; i <= b; i++) if ((d.c[i] >= d.o[i]) === up) { const x = X(i), y1 = this.Y(d.h[i]), y2 = this.Y(d.l[i]), t = Math.min(y1, y2), h = Math.max(1, Math.abs(y2 - y1)); if (ty === 'hl') c.rect(x - wide / 2, t, wide, h); else { c.rect(x - k / 2, t, k, h); c.rect(x - wide / 2, this.Y(d.o[i]) - k / 2, wide / 2, k); c.rect(x, this.Y(d.c[i]) - k / 2, wide / 2, k); } } c.fill(); } return; }
@@ -231,7 +239,14 @@
       const path = (close) => { c.beginPath(); let py = 0; for (let i = a, k = 0; i <= b; i += jump, k++) { const x = X(i), y = this.Y(d.c[i]); if (!k) c.moveTo(x, y); else { if (ty === 's') c.lineTo(x, py); c.lineTo(x, y); } py = y; } if (jump > 1) c.lineTo(X(b), this.Y(d.c[b])); if (close != null) { c.lineTo(X(b), close); c.lineTo(X(a), close); c.closePath(); } }, col = this.v.lc; c.lineJoin = 'round'; c.lineWidth = 2;
       if (ty === 'bl') { const y0 = this.top + this.ph / 2, U = T.up === '#ffffff' ? '#089981' : T.up, N = T.dn === '#2962ff' || T.dn === '#111318' ? '#f23645' : T.dn; for (const [t, h, k] of [[0, y0, U], [y0, main - y0, N]]) { c.save(); c.beginPath(); c.rect(0, t, this.pw, h); c.clip(); path(y0); c.fillStyle = k + '2e'; c.fill(); path(); c.strokeStyle = k; c.stroke(); c.restore(); } c.strokeStyle = 'rgba(139,150,171,.7)'; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(0, y0); c.lineTo(this.pw, y0); c.stroke(); c.setLineDash([]); return; }
       if (ty === 'a') { const g2 = c.createLinearGradient(0, 0, 0, main); g2.addColorStop(0, col + '66'); g2.addColorStop(1, col + '05'); path(main); c.fillStyle = g2; c.fill(); }
-      path(); c.strokeStyle = col; c.stroke();
+      path(); c.strokeStyle = col; c.stroke(); if (ty === 'lm' && w > 5) { c.fillStyle = col; const r = Math.min(4, w * .3); for (let i = a; i <= b; i++) { c.beginPath(); c.arc(X(i), this.Y(d.c[i]), r, 0, 7); c.fill(); } }
+    }
+    points(c, d, a, b, T, ty) { // Kagi : trait épais au-dessus du dernier sommet, fin sous le dernier creux. Point & Figure : colonnes de X et de O
+      const U = T.up === '#ffffff' && lum(T.bg) > 140 ? '#089981' : T.up, N = T.dn, w = this.bw; if (ty === 'kg') {
+        let thick = false; const s = Math.max(0, a - 60), g2 = []; for (let i = s; i <= b; i++) { const o = d.o[i], e = d.c[i], up = e > o, sh = i > 1 ? up ? d.h[i - 1] : d.l[i - 1] : null, P = []; if (sh != null && (up ? e > sh && !thick : e < sh && thick)) { P.push([o, sh, thick]); thick = up; P.push([sh, e, thick]); } else P.push([o, e, thick]); g2.push([i, P]); }
+        for (const [i, P] of g2) { if (i < a) continue; const x = this.X(i); for (const [p, q, t] of P) { c.strokeStyle = t ? U : N; c.lineWidth = t ? 3 : 1.5; c.beginPath(); c.moveTo(x, this.Y(p)); c.lineTo(x, this.Y(q)); c.stroke(); } if (i < b) { const t = P[P.length - 1][2], y = this.Y(d.c[i]); c.strokeStyle = t ? U : N; c.lineWidth = t ? 3 : 1.5; c.beginPath(); c.moveTo(x, y); c.lineTo(this.X(i + 1), y); c.stroke(); } } return;
+      }
+      const bx = d.box, h = Math.abs(this.Y(0 + this.y0) - this.Y(this.y0 + bx)), r = Math.min(w * .42, h * .42); c.lineWidth = r > 5 ? 2 : 1.2; for (let i = a; i <= b; i++) { const up = d.c[i] > d.o[i], x = this.X(i), lo = Math.min(d.o[i], d.c[i]), hi = Math.max(d.o[i], d.c[i]); c.strokeStyle = c.fillStyle = up ? U : N; if (r < 1.6) { const y1 = this.Y(hi), y2 = this.Y(lo); c.fillRect(x - w * .35, Math.min(y1, y2), Math.max(1, w * .7), Math.max(1, Math.abs(y2 - y1))); continue; } c.beginPath(); for (let p = lo, k = 0; p < hi + bx * .5 && k < 400; p += bx, k++) { const y = this.Y(p); if (up) { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x - r, y + r); c.lineTo(x + r, y - r); } else { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); } } c.stroke(); }
     }
     ends(c, d, a, b, txt, main) { // plus haut et plus bas visibles
       let H = -1, L = -1; for (let i = Math.max(a, Math.ceil(this.I(0))); i <= Math.min(b, Math.floor(this.I(this.pw))); i++) { if (H < 0 || d.h[i] > d.h[H]) H = i; if (L < 0 || d.l[i] < d.l[L]) L = i; } if (H < 0) return; c.font = BOLD; c.fillStyle = c.strokeStyle = txt; c.lineWidth = 1;
@@ -263,11 +278,11 @@
         const dots = /circle|cross/.test(l.style), hist = /hist|column/.test(l.style), brk = /br/.test(l.style), stepL = /step/.test(l.style);
         c.lineWidth = Math.min(4, l.w || 1); c.lineJoin = 'round';
         for (const s of l.seg) {
-          const f = Math.max(a, s.i0), t = Math.min(b, s.i0 + s.v.length - 1); if (f > t) continue;
+          const R = this.ri, f = R ? a : Math.max(a, s.i0), t = R ? b : Math.min(b, s.i0 + s.v.length - 1); if (f > t) continue;
           const jump = this.bw < .8 ? Math.ceil(.8 / this.bw) : 1; let pen = false, col = null, py = 0;
           const flush = () => { if (pen) c.stroke(); pen = false; };
           for (let i = f; i <= t; i += jump) {
-            const v = s.v[i - s.i0], k = s.cs ? s.cs[i - s.i0] : l.c;
+            const z0 = (R ? R[i] : i) - s.i0, v = z0 >= 0 ? s.v[z0] : null, k = s.cs ? s.cs[z0] : l.c;
             if (v == null || Number.isNaN(v) || (s.cs && !k)) { if (brk || v == null) flush(); continue; }
             const x = this.X(i), y = Y(v);
             if (dots) { c.fillStyle = k || '#2962ff'; c.beginPath(); c.arc(x, y, Math.max(1.2, (l.w || 1)), 0, 7); c.fill(); continue; }
@@ -333,7 +348,7 @@
     }
     subPane(c, ov, a, b, y0, h, pw, txt, line) {
       let lo = Infinity, hi = -Infinity; const L = ov.lines.filter((l) => l.pane === 1);
-      for (const l of L) for (const s of l.seg) for (let i = Math.max(a, s.i0); i <= Math.min(b, s.i0 + s.v.length - 1); i++) { const v = s.v[i - s.i0]; if (v != null && !Number.isNaN(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+      for (const l of L) for (const s of l.seg) for (let i = this.ri ? a : Math.max(a, s.i0); i <= (this.ri ? b : Math.min(b, s.i0 + s.v.length - 1)); i++) { const v = s.v[(this.ri ? this.ri[i] : i) - s.i0]; if (v != null && !Number.isNaN(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
       for (const q of ov.h) if (q.pane === 1) { lo = Math.min(lo, q.v); hi = Math.max(hi, q.v); }
       if (lo === Infinity) return; const m = (hi - lo) * .1 || 1; lo -= m; hi += m; const Y = (p) => y0 + 6 + (hi - p) / (hi - lo) * (h - 12);
       c.save(); c.beginPath(); c.rect(0, y0, pw, h); c.clip(); this.plots(c, ov, a, b, 1, h, Y); for (const q of ov.h) if (q.pane === 1) { c.strokeStyle = q.c || txt; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(0, Y(q.v)); c.lineTo(pw, Y(q.v)); c.stroke(); c.setLineDash([]); } c.restore();
@@ -341,8 +356,8 @@
       
     }
     crosshair(c, d, n, pw, H, main, light) {
-      const [x, y] = this.cross, i = Math.max(0, Math.round(this.I(x))), q = Math.min(n - 1, i), cx = this.X(i), col = light ? '#5b6577' : '#8b96ab';
-      c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, H - this.axH); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]);
+      const [x, y] = this.cross, i = Math.max(0, Math.round(this.I(x))), q = Math.min(n - 1, i), cx = this.X(i), col = light ? '#5b6577' : '#8b96ab', cu = this.v.cur;
+      if (cu === 'd') { c.fillStyle = col; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); } else if (cu !== 'f') { c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, H - this.axH); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]); }
       if (y < main) { this.tag(c, pw, y, this.axf(this.P(y)), '#33405c'); if (this.v.plus) { const r = 9, px = pw - 12; c.fillStyle = '#33405c'; c.beginPath(); c.arc(px, y, r, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(px - 4, y); c.lineTo(px + 4, y); c.moveTo(px, y - 4); c.lineTo(px, y + 4); c.stroke(); } } else this.panes.find((q) => y >= q.y0 && y < q.y0 + q.h)?.cross(c, pw, y);
       const s = this.when(this.timeAt(i)); c.font = BOLD; const w = c.measureText(s).width + 14, tx = Math.max(w / 2, Math.min(pw - w / 2, cx)); c.fillStyle = '#33405c'; c.beginPath(); c.roundRect(tx - w / 2, H - this.axH + 3, w, 20, 3); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(s, tx, H - this.axH / 2 + .5); c.font = FONT;
       this.on.bar?.(q, d); this.on.cross?.(this.timeAt(i));

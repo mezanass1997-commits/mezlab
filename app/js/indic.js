@@ -77,7 +77,7 @@
   const num = { D: (t) => MB.tradeDay(t), W: (t) => Math.floor((MB.tradeDay(t) + 3) / 7), M: (t) => { const D = new Date(MB.tradeDay(t) * 864e5); return D.getUTCFullYear() * 12 + D.getUTCMonth(); } };
   const day0 = { D: (k) => k, W: (k) => k * 7 - 3, M: (k) => Date.UTC(Math.floor(k / 12), mod(k, 12), 1) / 864e5 }, tDay = (d) => { const u = d * DAY - 420; return u - MB.nyOffset(u + 300); }, mem = new WeakMap();
   const per = (w, K, k) => { // une période finie ne change plus : on la garde
-    let m = mem.get(w.t.buffer); if (!m) mem.set(w.t.buffer, m = new Map()); const key = w.t.byteOffset + K + k; if (m.has(key)) return m.get(key);
+    let m = mem.get(w.t.buffer); if (!m) mem.set(w.t.buffer, m = new Map()); const key = w.t.byteOffset + K + k, was = m.get(key); if (was && was.b < w.t.length) return was; /* en replay, un retour en arrière peut rouvrir une période finie : elle est alors recalculée */
     const a = MB.find(w.t, tDay(day0[K](k))), b = MB.find(w.t, tDay(day0[K](k + 1))), q = { a, b, h: -Infinity, l: Infinity }; for (let i = a; i < b; i++) { if (w.h[i] > q.h) q.h = w.h[i]; if (w.l[i] < q.l) q.l = w.l[i]; } if (b < w.t.length) m.set(key, q); return q;
   };
   const prev = (w, K, k) => { for (let i = 1; i < 8; i++) { const q = per(w, K, k - i); if (q.b > q.a) return q.a > 0 ? q : null; } return null; };
@@ -217,7 +217,7 @@
     q: 'swing high low fractal pivot hh hl lh ll sommets creux', sh: (p) => `Swings ${p.len}`, in: [['len', 'Bougies de chaque côté', 'n', 2, { min: 1, max: 60 }], ['nm', 'Noms (HH, HL, LH, LL)', 'b', false]], st: [['dn', 'Sommets', 'c', C.dn], ['up', 'Creux', 'c', C.up]], calc(w, x, p) { const o = { mk: [] }; names(w, x, p.len, p.len, p.up, p.dn, o, !p.nm); return o; }
   });
   add('pat', 'Figures de bougies', 'pa', 'Reconnaît engulfing, pin bar, inside bar, doji, étoile et bougie de force.', {
-    q: 'candlestick patterns engulfing pin bar hammer inside bar doji morning star displacement momentum', sh: () => 'Figures de bougies', in: [['en', 'Engulfing', 'b', true], ['pb', 'Pin bar', 'b', true], ['ib', 'Inside bar', 'b', false], ['dj', 'Doji', 'b', false], ['st', 'Étoile du matin et du soir', 'b', true], ['fo', 'Bougie de force', 'x', [false, 2], ['b', 'n']], ['min', 'Taille minimum (× ATR)', 'n', 1, { min: 0, max: 5, step: .1 }]], st: [UP(), DN(), ['c', 'Neutre', 'c', C.gr], LB],
+    q: 'candlestick patterns engulfing pin bar hammer inside bar doji morning star displacement momentum', sh: () => 'Figures de bougies', in: [['en', 'Engulfing', 'b', true], ['pb', 'Pin bar', 'b', true], ['ib', 'Inside bar', 'b', false], ['dj', 'Doji', 'b', false], ['st', 'Étoile du matin et du soir', 'b', true], ['fo', 'Bougie de force', 'x', [false, 2], ['b', 'n']], ['mz', 'Marubozu', 'b', false], ['ha', 'Harami', 'b', false], ['pc', 'Piercing et nuage noir', 'b', false], ['t3', 'Trois soldats et trois corbeaux', 'b', false], ['tw', 'Tweezers', 'b', false], ['min', 'Taille minimum (× ATR)', 'n', 1, { min: 0, max: 5, step: .1 }]], st: [UP(), DN(), ['c', 'Neutre', 'c', C.gr], LB],
     calc(w, x, p) {
       const A = M.atr(w, 14), o = { mk: [] }, B = (i) => Math.abs(w.c[i] - w.o[i]), up = (i) => w.c[i] > w.o[i], put = (i, d, s) => o.mk.push({ i, up: d < 0, c: d > 0 ? p.up : d < 0 ? p.dn : p.c, s: p.lb ? s : '', tri: d !== 0, ci: i });
       for (let i = 2; i < x.nc; i++) {
@@ -225,7 +225,11 @@
         if (p.st && B(i - 2) > a * .6 && B(i - 1) < B(i - 2) * .35 && up(i - 2) !== u && b > B(i - 2) * .5 && (u ? w.c[i] > (w.o[i - 2] + w.c[i - 2]) / 2 : w.c[i] < (w.o[i - 2] + w.c[i - 2]) / 2)) { put(i, u ? 1 : -1, 'Étoile'); continue; }
         if (p.en && z && b >= a * p.min * .7 && up(i - 1) !== u && B(i - 1) > 0 && b > B(i - 1) && (u ? w.c[i] > w.o[i - 1] && w.o[i] <= w.c[i - 1] + e : w.c[i] < w.o[i - 1] && w.o[i] >= w.c[i - 1] - e)) { put(i, u ? 1 : -1, 'Engulfing'); continue; }
         if (p.pb && z && r > 0) { if (lo >= b * 2 && lo >= r * .6) { put(i, 1, 'Pin bar'); continue; } if (hi >= b * 2 && hi >= r * .6) { put(i, -1, 'Pin bar'); continue; } }
-        if (p.fo[0] && b >= a * p.fo[1]) { put(i, u ? 1 : -1, 'Force'); continue; } if (p.dj && z && b <= r * .1) { put(i, 0, 'Doji'); continue; } if (p.ib && w.h[i] < w.h[i - 1] && w.l[i] > w.l[i - 1]) put(i, 0, 'IB');
+        if (p.t3 && [i, i - 1, i - 2].every((k) => up(k) === u && B(k) > A[k] * .5) && (u ? w.c[i] > w.c[i - 1] && w.c[i - 1] > w.c[i - 2] : w.c[i] < w.c[i - 1] && w.c[i - 1] < w.c[i - 2]) && (i < 3 || up(i - 3) !== u)) { put(i, u ? 1 : -1, u ? '3 soldats' : '3 corbeaux'); continue; }
+        if (p.pc && z && up(i - 1) !== u && B(i - 1) > a * .5 && b > a * .4) { const m = (w.o[i - 1] + w.c[i - 1]) / 2; if (u ? w.o[i] <= w.c[i - 1] + e && w.c[i] > m && w.c[i] < w.o[i - 1] : w.o[i] >= w.c[i - 1] - e && w.c[i] < m && w.c[i] > w.o[i - 1]) { put(i, u ? 1 : -1, u ? 'Piercing' : 'Nuage noir'); continue; } }
+        if (p.ha && up(i - 1) !== u && B(i - 1) > a * .7 && b < B(i - 1) * .5 && Math.max(w.o[i], w.c[i]) <= Math.max(w.o[i - 1], w.c[i - 1]) && Math.min(w.o[i], w.c[i]) >= Math.min(w.o[i - 1], w.c[i - 1])) { put(i, u ? 1 : -1, 'Harami'); continue; }
+        if (p.tw && z && up(i - 1) !== u && r > 0 && Math.abs(u ? w.l[i] - w.l[i - 1] : w.h[i] - w.h[i - 1]) <= e && (u ? w.l[i] <= M.bot(w.l.subarray(Math.max(0, i - 9), i + 1), Math.min(10, i + 1)).at(-1) : w.h[i] >= M.top(w.h.subarray(Math.max(0, i - 9), i + 1), Math.min(10, i + 1)).at(-1))) { put(i, u ? 1 : -1, 'Tweezers'); continue; }
+        if (p.mz && z && b >= r * .95) { put(i, u ? 1 : -1, 'Marubozu'); continue; } if (p.fo[0] && b >= a * p.fo[1]) { put(i, u ? 1 : -1, 'Force'); continue; } if (p.dj && z && b <= r * .1) { put(i, 0, 'Doji'); continue; } if (p.ib && w.h[i] < w.h[i - 1] && w.l[i] > w.l[i - 1]) put(i, 0, 'IB');
       } return o;
     }
   });
@@ -300,13 +304,15 @@
   });
   add('vol', 'Volume', 'osc', 'Le volume de chaque bougie, en bas du chart, avec sa moyenne.', { q: 'volume ticks', sh: () => 'Volume', in: [['ma', 'Moyenne', 'x', [false, 20, C.or], ['b', 'n', 'c']], ['h', 'Hauteur (% du chart)', 'n', 18, { min: 5, max: 50 }]], st: [UP('Bougie qui monte'), DN('Bougie qui descend'), AL(45)], calc(w, x, p) { if (!w.v) return { msg: 'pas de volume pour ce marché' }; const m = p.ma[0] ? M.sma(w.v, Math.max(1, Math.round(p.ma[1]))) : null; return { vb: { v: w.v, up: p.up, dn: p.dn, al: p.al, h: p.h, m, mc: p.ma[2] }, vals: [{ v: w.v, c: p.up, c2: p.dn, vol: true }, ...(m ? [{ v: m, c: p.ma[2], vol: true }] : [])] }; } });
 
+  X.kit = { add, C, W, D, AL, LB, UP, DN, TAG, SRC, TF, TZ, TY, tn, base, last, eps, per, prev, seen, num, fill, maOf, mm, DAY }; // pour indic2.js
+
   // plusieurs indicateurs d'un coup
   X.packs = [['ict', 'Pack ICT', ['kz', 'fvg', 'pd', 'op']], ['smc', 'Pack SMC', ['ms', 'ob', 'liq']], ['pa', 'Pack Price action', ['sr', 'pat', 'tl']], ['ma', 'Pack EMA', ['emas', 'vwap']]];
 
   // ---- calcul pour un chart. d = bougies visibles par l'utilisateur (le passé en replay), a et b = première et dernière bougie à l'écran.
   // On calcule sur une fenêtre qui commence toujours au même endroit (par blocs de 2000), sinon les dessins changeraient pendant qu'on se déplace.
   const LIM = 10000, BL = 2000;
-  X.range = (def, p, d, x) => { const n = d.t.length; if (def.full) return [0, n]; const wm = Math.max(BL, Math.min(150000, Math.ceil(def.warm?.(p, x) || 0))), near = x.a - wm >= n - LIM, z = near ? n : Math.min(n, Math.ceil((x.b + 1) / 1000) * 1000), s = Math.max(0, Math.floor(Math.min(near ? n - LIM : Infinity, x.a - wm) / BL) * BL); return [s, z]; };
+  X.range = (def, p, d, x) => { const n = d.t.length; if (def.full || def.all) return [0, n]; const wm = Math.max(BL, Math.min(150000, Math.ceil(def.warm?.(p, x) || 0))), near = x.a - wm >= n - LIM, z = near ? n : Math.min(n, Math.ceil((x.b + 1) / 1000) * 1000), s = Math.max(0, Math.floor(Math.min(near ? n - LIM : Infinity, x.a - wm) / BL) * BL); return [s, z]; };
   X.run = (q, d, x) => { const def = X.by[q.k], p = X.p(q, x.sym), [s, z] = X.range(def, p, d, x), w = {}; if (p.tf && tfm(p.tf) > x.tf && p.tf !== 'D' && tfm(p.tf) % x.tf) return { s: 0, n: 0, p, msg: 'timeframe impossible depuis ce chart' }; for (const k of ['t', 'o', 'h', 'l', 'c', 'v']) w[k] = d[k] ? d[k].subarray(s, z) : null; const o = def.calc(w, { ...x, a: x.a - s, b: x.b - s, nc: Math.max(0, Math.min(z, x.nc) - s), off: s }, p); o.s = s; o.n = z - s; o.p = p; return o; };
   if (typeof module !== 'undefined') module.exports = MB;
 })(typeof self !== 'undefined' ? self : globalThis);

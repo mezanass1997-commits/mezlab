@@ -1,6 +1,6 @@
 // Image du résultat à partager (1080 × 1350), dessinée dans l'app avec le logo.
 {
-  const MB = self.MB, App = self.App, { S, $, POPS, esc, nb, sg, TFN, toast, openPop, closePop, day } = App, Store = MB.Store, A = App.acts, X = { d: null, name: true, cv: null, blob: null };
+  const MB = self.MB, App = self.App, { S, $, POPS, esc, nb, sg, TFN, toast, openPop, closePop, day } = App, Store = MB.Store, A = App.acts, X = { d: null, fn: null, nm: '', lab: '', name: true, cv: null, blob: null };
   const V = (n) => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim(), F = (w, s) => `${w} ${s}px "Red Hat Display", system-ui, sans-serif`;
   const logo = () => [...document.querySelectorAll('.lg0 svg g path')].map((p) => [getComputedStyle(p).fill, new Path2D(p.getAttribute('d'))]);
   function draw(d) {
@@ -15,10 +15,11 @@
     const K = [[nb(s.n), 'trades'], [nb(s.wr) + ' %', 'réussite'], [s.dd ? sg(-s.dd, s.dd < 100 ? 1 : 0, u) : '0', 'drawdown'], [nb(s.pf, 2), 'profit factor']], q = (w - 54) / 4; K.forEach(([n, l], i) => { const x = p + i * (q + 18); g.fillStyle = G.gold; g.fillRect(x, 1064, q, 4); text(n, x, 1130, F(700, fit(n, 700, 46, q)), G.ink); text(l, x, 1172, F(500, 28), G.grey); });
     text('Résultat du passé, pas une promesse pour la suite.', p, 1278, F(500, 27), G.grey); return c;
   }
-  const make = async () => { await document.fonts?.ready; const c = draw(X.d); X.cv = c; $('shI')?.replaceChildren(c); X.blob = await new Promise((ok) => c.toBlob(ok, 'image/png')); };
-  const file = () => `MezLab-${(X.name ? X.d.name : 'resultat').normalize('NFD').replace(/[^\w ()-]/g, '').trim().replace(/\s+/g, '-').slice(0, 50) || 'resultat'}.png`, can = () => { if (self.MezAndroid) return true; try { return !self.claude && !!navigator.canShare?.({ files: [new File([X.blob || 'x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } };
-  POPS.share = () => ['Image à partager', `<div id="shI" role="img" aria-label="Aperçu de l’image du résultat"></div><button type="button" class="li" role="checkbox" data-act="shName" aria-checked="${X.name}">Montrer le nom de la stratégie<span class="ck"></span></button><button type="button" class="b blue big" data-act="shSave">Télécharger l’image</button>${can() ? '<button type="button" class="b line" data-act="shSend">Partager</button>' : ''}`];
-  App.shareImage = (d) => { if (!d?.st?.n) { toast('Il faut au moins un trade fermé pour faire l’image.'); return; } X.d = d; X.blob = null; $('toast').hidden = true; closePop(); openPop('share'); make(); };
+  const make = async () => { await document.fonts?.ready; const c = X.fn ? X.fn({ V, F, logo, name: X.name }) : draw(X.d); X.cv = c; $('shI')?.replaceChildren(c); X.blob = await new Promise((ok) => c.toBlob(ok, 'image/png')); };
+  const file = () => `MezLab-${(X.fn ? X.nm : X.name ? X.d.name : 'resultat').normalize('NFD').replace(/[^\w ()-]/g, '').trim().replace(/\s+/g, '-').slice(0, 50) || 'resultat'}.png`, can = () => { if (self.MezAndroid) return true; try { return !self.claude && !!navigator.canShare?.({ files: [new File([X.blob || 'x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } };
+  POPS.share = () => ['Image à partager', `<div id="shI" role="img" aria-label="Aperçu de l’image du résultat"></div><button type="button" class="li" role="checkbox" data-act="shName" aria-checked="${X.name}">${X.fn ? X.lab : 'Montrer le nom de la stratégie'}<span class="ck"></span></button><button type="button" class="b blue big" data-act="shSave">Télécharger l’image</button>${can() ? '<button type="button" class="b line" data-act="shSend">Partager</button>' : ''}`];
+  App.shareImage = (d) => { if (!d?.st?.n) { toast('Il faut au moins un trade fermé pour faire l’image.'); return; } X.d = d; X.fn = null; X.blob = null; $('toast').hidden = true; closePop(); openPop('share'); make(); };
+  App.shareDraw = (fn, nm, lab) => { Object.assign(X, { fn, nm, lab, blob: null }); $('toast').hidden = true; closePop(); openPop('share'); make(); }; // une autre image, dessinée par la page
   A.share = () => { const R = App.R; if (!R?.sim) { toast('Lance d’abord un backtest.'); return; } App.shareImage({ name: R.name, sym: R.sym, tf: R.tf, from: R.from, to: R.to, st: R.sim.stats }); };
   A.shName = (b) => { X.name = !X.name; b.setAttribute('aria-checked', X.name); make(); };
   A.shSave = async () => { if (X.blob && await App.saveFile(file(), X.blob, 'image/png') && !self.MezAndroid) toast('Image enregistrée.'); };

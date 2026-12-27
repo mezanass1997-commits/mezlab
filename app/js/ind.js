@@ -38,7 +38,7 @@
   const names = () => { $('indN').hidden = true; App.ixLegend?.(); };
   // pour les noms en haut du chart (auto.js)
   X.rows = () => ids().map((i) => ({ id: 'pine:' + i, n: name(i), on: !S.ind.off.includes(i), wait: X.busy && !S.ind.off.includes(i) && !memo.has(key(i, X.T ?? last())) && !bad.has(key(i, 0)), err: bad.get(key(i, 0)) }));
-  X.vals = (id, t) => { const i = id.slice(5), d = X.T != null && memo.get(key(i, X.T)); if (!d || !chart.d || !show(i).l) return []; const n = MB.find(chart.d.t, t); return d.lines.filter((l) => l.v && !/circle|cross/.test(l.style)).slice(0, 5).map((l) => { const q = n - chart.start({ t: l.t, T: d.T }), v = l.v[q]; return Number.isFinite(v) ? [l.cs?.[q] || l.c || '#8b96ab', l.pane === 1 ? String(+v.toFixed(2)).replace('.', ',') : chart.fmt(v)] : null; }).filter(Boolean); };
+  X.vals = (id, t) => { const i = id.slice(5), d = X.T != null && memo.get(key(i, X.T)); if (!d || !chart.d || !show(i).l) return []; const n = MB.find((chart.raw || chart.d).t, Math.floor(t)); return d.lines.filter((l) => l.v && !/circle|cross/.test(l.style)).slice(0, 5).map((l) => { const q = n - chart.start({ t: l.t, T: d.T }), v = l.v[q]; return Number.isFinite(v) ? [l.cs?.[q] || l.c || '#8b96ab', l.pane === 1 ? String(+v.toFixed(2)).replace('.', ',') : chart.fmt(v)] : null; }).filter(Boolean); };
 
   // ---- choisir et ajouter
   const row = (a, k, n, on) => `<button type="button" class="li" role="checkbox" data-act="${a}" data-k="${esc(k)}" aria-checked="${on}"><span>${esc(n)}</span><span class="ck"></span></button>`;

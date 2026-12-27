@@ -15,6 +15,7 @@
     for (const id of oth) { const d = await App.stratData(id).catch(() => null); if (!d) continue; if (d.unit === '%') unit = '%'; L = L.concat(d.trades.filter((t) => t.x != null).map((t) => ({ ...t, sym: t.sym || d.sym, tf: t.tf || d.tf, src: id }))); }
     L.sort((a, b) => a.t1 - b.t1); T0 = { L, unit, start, hide: man.length > 0 && man.every((i) => Store.c.sessions[i].hide) }; key = k; return T0;
   }
+  P.srcs = srcs; P.load = async () => { first(); const d = await load(); return { D: d, L: d.L }; }; // pour la page « Mon année » : la même source, sans les filtres
   const tagsOf = (t) => t.nk ? App.noteOf(t)?.g : Store.c.notes[t.src]?.o?.[String(Math.round(t.t0)) + (t.d > 0 ? 'b' : 's')]?.g;
   const chipF = (k, n, L, on) => `<button type="button" class="fch" data-act="anF" data-k="${k}" aria-expanded="${P.open === k}"${on ? ' data-on' : ''}>${n}${on ? ` <b>${on}</b>` : ''}<i class="i dn"></i></button>`;
   function bar(D) {

@@ -21,7 +21,10 @@ async function recent(sym, tf, years) {
   const low = +tf < 5, k = `${sym}_${low ? 1 : 5}r.json`; if (has.has(low ? `${sym}_1_${years[years.length - 1]}.json` : sym + '_5.json') || miss.has(k)) return null;
   let s; try { s = await load(k); } catch { miss.add(k); return null; } const q = MB.aggregate(sym, s, tf); return q === s ? s : MB.slice(q, q.t[1], null); // la première grande bougie est coupée : on l'enlève
 }
+let jours = null;
 const ops = {
+  // une bougie par jour pour tous les marchés. Si jours.json manque, on prend les derniers mois de chaque marché
+  async days({ M }) { jours ??= (async () => { const o = {}; try { const r = await fetch(base + 'jours.json'); if (!r.ok) throw 0; const j = await r.json(); for (const s in j.m) o[s] = await MB.decode(j.m[s]); } catch { for (const s in M) { const d = await recent(s, 'D', M[s].years).catch(() => null) || await get(s, 'D', M[s].from, M[s].to, M[s].years).catch(() => null); if (d) o[s] = d; } } if (!Object.keys(o).length) throw new Error('journées introuvables'); return o; })(); try { return [await jours]; } catch (e) { jours = null; throw e; } },
   async bars({ sym, tf, from, to, years, quick }) {
     const a = quick ? await recent(sym, tf, years) : await get(sym, tf, from, to, years); if (!a) return [null]; const s = MB.slice(a, from, to), o = {};
     for (const k of ['t', 'o', 'h', 'l', 'c', 'v', 's']) if (s[k]) o[k] = Float64Array.from(s[k]);
