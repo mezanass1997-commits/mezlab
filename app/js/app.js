@@ -382,7 +382,11 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     else if (t.id === 'name') setDraft({ name: t.value });
     else if (t.dataset.col) { const c = { ...theme(), [t.dataset.col]: t.value }; if (t.dataset.col === 'up') c.ub = t.value; S.colors = c; S.theme = 'perso'; saveSet(); applyTheme(); }
   });
-  let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const w = app.dataset.side; place(); App.resized?.(); App.turn?.(); if (R?.sim && w !== app.dataset.side && resOn()) render(); else if (tab === 'sum') drawEq(); }, 120); });
+  // le clavier du téléphone change la hauteur de l'écran : on ne redessine rien pendant qu'on écrit, sinon la case se ferme. Et une page se redessine seulement si la largeur change
+  let rz = 0, late = false, W0 = innerWidth; const typing = () => !!document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),textarea,select');
+  App.typing = typing;
+  const fit = () => { if (typing()) { late = true; return; } late = false; const w = app.dataset.side; place(); if (innerWidth !== W0) { W0 = innerWidth; App.resized?.(); } App.turn?.(); if (R?.sim && w !== app.dataset.side && resOn()) render(); else if (tab === 'sum') drawEq(); };
+  addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(fit, 120); }); document.addEventListener('focusout', () => { if (late) { clearTimeout(rz); rz = setTimeout(fit, 350); } });
 
   // ---- démarrage
   heads(); applyTheme(); chart.tz = S.tz; place();

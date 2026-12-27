@@ -251,3 +251,4 @@ select,input[type=text],input[type=date],input[type=time]{border-radius:8px}sele
 @media(min-width:900px){#lB .cd>.big,#lB .cd>.big+.b{max-width:440px}#lB .lg .cd>.big,#lB .lg .cd>.big+.b{max-width:none}}
 /* bouton Fermer du replay : il suit le mode, Buy et Sell gardent leur couleur */
 #tp button:not(.red):not(.buy){color:var(--ink)}
+@media(max-width:899px){.chf .f{width:100%}}
