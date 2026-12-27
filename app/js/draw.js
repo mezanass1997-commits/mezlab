@@ -211,7 +211,7 @@
       return null;
     }
     // ---- dessin
-    shown(it) { return !it.hide && !(it.hid && it.hid.includes(String(this.c.tf === 1440 ? 'D' : this.c.tf))); }
+    shown(it) { return !it.hide && !(it.hid && it.hid.includes(MB.tfKey(this.c.tf))); }
     geo(it, txt) {
       const ch = this.c, D = this, W = ch.pw, H = ch.mainH || ch.H, P = it.p.map((p) => this.xy(p)), q = { l: [], f: [], t: [] }, w0 = st(it, 'w') ?? 1.5, d0 = st(it, 'd') ?? 0, al = (st(it, 'al') ?? 14) / 100, cx = ch.cx, fs = st(it, 'fs') || 12;
       const s = { it, P, ch, W, H, txt, sel: it.id === D.sel, lv: MB.drawLv(it),

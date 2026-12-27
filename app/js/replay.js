@@ -11,11 +11,11 @@
       this.restore(); this.F = F; this.sym = sym; this.tf = tf; this.w = tfMin(tf); this.fine = +tf < 5 || stepMin() < 5 || T % 5 ? '1' : '5'; this.b0 = this.b1 = null; await this.base(T);
     }
     async base(T) { // bougies fines autour du replay : elles font avancer les ordres et la bougie en cours
-      const m = info(this.sym), span = this.fine === '1' ? 40 : 200, a = Math.max(m.from, T - (this.tf === 'D' || +this.tf > 60 ? 6 : 3) * 1440), b = Math.min(m.to + 1, T + span * 1440);
+      const m = info(this.sym), span = this.fine === '1' ? 40 : 200, a = Math.max(m.from, T - (this.tf === 'M' ? 42 : this.tf === 'W' ? 14 : this.w > 60 ? 6 : 3) * 1440), b = Math.min(m.to + 1, T + span * 1440);
       const n = this.n = (this.n || 0) + 1, d = await rpc(0, { op: 'bars', sym: this.sym, tf: this.fine, years: m.years, from: a, to: b }); if (n !== this.n) return; this.B = d; this.step = +this.fine; this.b0 = a; this.b1 = b;
     }
     need(T) { return !this.B || T < this.b0 + 1440 || (T > this.b1 - 1440 && this.b1 < info(this.sym).to); }
-    end(i) { const t = this.F.t; return this.tf === 'D' ? (i + 1 < t.length ? t[i + 1] : info(this.sym).to + 1) : t[i] + this.w; }
+    end(i) { const t = this.F.t; return MB.big(this.tf) ? (i + 1 < t.length ? t[i + 1] : info(this.sym).to + 1) : t[i] + this.w; }
     idx(T) { return Math.max(0, MB.find(this.F.t, T) - 1); }
     restore() { const s = this.old; if (s) { [this.F.h[s.i], this.F.l[s.i], this.F.c[s.i]] = [s.h, s.l, s.c]; if (this.F.v) this.F.v[s.i] = s.v; this.old = null; } }
     show(T, follow) {
@@ -63,7 +63,7 @@
     const near = !sw && chart.d ? chart.right - chart.d.t.length : null, tf = V.tf; V.old = null; X.wait = true; try { await V.load(F, S.sym, S.tf, X.T); } finally { X.wait = false; } if (!X.on) return; delete feeds[S.sym]; chart.set(F, tfMin(S.tf), dec(), true); if (sw) App.loadDraws?.(); setSp(); refresh(true); if (sw || tf !== S.tf || near == null) { chart.right = chart.d.t.length + chart.pw / chart.bw * .18; chart.auto = true; } else chart.right = chart.d.t.length + near; result(); chart.draw(); ui();
   };
   // fenêtre des bougies de 1 et 3 minutes autour du replay : pas besoin de toutes les années
-  X.span = () => { const T = X.want ?? (X.on ? X.T : null), m = info(S.sym); return T == null || +S.tf >= 5 || S.tf === 'D' ? null : [Math.max(m.from, T - (S.tf === '1' ? 40 : 90) * 1440), Math.min(m.to + 1, T + (S.tf === '1' ? 60 : 120) * 1440)]; };
+  X.span = () => { const T = X.want ?? (X.on ? X.T : null), m = info(S.sym); return T == null || tfMin(S.tf) >= 5 ? null : [Math.max(m.from, T - (S.tf === '1' ? 40 : 90) * 1440), Math.min(m.to + 1, T + (S.tf === '1' ? 60 : 120) * 1440)]; };
   function save(now) {
     clearTimeout(save.t); const w = () => { if (!X.b || !(X.keep || X.b.trades.length || X.b.pos.length || X.b.orders.length)) return; Store.set('sessions', X.id, { name: X.name, sym: X.main, cur: S.sym, syms: X.syms, tf: S.tf, t0: X.t0, T: X.T, hide: !!X.hide, ...(X.end ? { end: X.end } : {}), ...(X.chk ? { chk: X.chk } : {}), ...(X.keep ? { keep: 1 } : {}), act: X.act, b: X.b.json() }); App.sessionSaved?.(X.id); }; if (now) w(); else save.t = setTimeout(w, 1500);
   }

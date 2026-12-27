@@ -44,12 +44,15 @@
     end() { if (this.d) { this.right = this.d.t.length + Math.max(Math.min(12, this.pw / this.bw * .12), (this.room || 0) / this.bw); this.draw(); } }
     get pw() { return Math.max(50, (this.W || 300) - this.axW); }
     setOverlay(o) { this.ov = o; this.idx(); this.draw(); }
+    setInd(o) { if (!o && !this.oi) return; this.oi = o; this.idx(); this.draw(); } // codes Pine posés comme des indicateurs, en plus du code du backtest
     setTrades(t) { this.trades = t || []; this.sel = null; this.draw(); }
     setTheme(t) { this.theme = t; this.draw(); }
     idx() { // place chaque dessin sur l'index des bougies
-      const o = this.ov, d = this.d; if (!o || !d) return;
-      for (const l of o.lines) for (const s of l.seg) s.i0 = MB.find(d.t, s.t);
+      const d = this.d; if (!d) return;
+      for (const o of [this.ov, this.oi]) if (o) for (const l of o.lines) for (const s of l.seg) s.i0 = this.start(s);
     }
+    // place de la première valeur d'une courbe. Si elle commence avant les bougies du chart : place négative, comptée avec les bougies du code (s.T), ou hors du chart si on ne les a pas encore
+    start(s) { const T = this.d.t; return !T.length || s.t >= T[0] ? MB.find(T, s.t) : s.T ? MB.find(s.T, s.t) - MB.find(s.T, T[0]) : Infinity; }
     indexOf(t) {
       const T = this.d.t, n = T.length; if (!n) return 0;
       if (t >= T[n - 1]) return n - 1 + (t - T[n - 1]) / this.tf;
@@ -149,7 +152,7 @@
       const light = lum(T.bg) > 140, txt = light ? '#3f4757' : '#b4bccb', grid = light ? '#e6e9f0' : '#262d3e', line = light ? '#cfd5e1' : '#2c3447';
       c.setTransform(this.k, 0, 0, this.k, 0, 0); c.fillStyle = T.bg; c.fillRect(0, 0, W, H); c.font = FONT; c.textBaseline = 'middle';
       const d = this.d; if (!d || !d.t.length || this.wait) { c.fillStyle = txt; c.textAlign = 'center'; c.fillText(this.wait ? 'Chargement…' : this.msg || '', W / 2, H / 2); return; }
-      const pw = this.pw, n = d.t.length, ov = this.ov, sub = ov && this.show.lines && ov.lines.some((l) => l.pane === 1 && l.seg.length);
+      const pw = this.pw, n = d.t.length, OL = [this.show.lines && this.ov, this.oi].filter(Boolean), OZ = [this.show.zones && this.ov, this.oi].filter(Boolean), sub = OL.some((o) => o.lines.some((l) => l.pane === 1 && l.seg.length));
       const area = H - this.axH, subH = sub ? Math.round(area * .24) : 0, ex = this.panes = this.layers.flatMap((l) => l.panes?.() || []), exH = ex.length ? Math.round(Math.min(Math.max(56, area * this.paneK), area * .6 / ex.length)) : 0, main = this.mainH = area - subH - exH * ex.length;
       this.top = 10; this.ph = main - 20;
       const a = Math.max(0, Math.floor(this.I(0)) - 1), b = Math.min(n - 1, Math.ceil(this.I(pw)) + 1);
@@ -164,23 +167,23 @@
       }
       c.save(); c.beginPath(); c.rect(0, 0, pw, main); c.clip();
       // fond coloré du code
-      if (ov && this.show.lines) for (const [t, col] of ov.bg) { const i = this.indexOf(t); if (i < a || i > b) continue; c.fillStyle = col; c.fillRect(this.X(i) - this.bw / 2, 0, this.bw + .5, main); }
+      for (const o of OL) for (const [t, col] of o.bg) { const i = this.indexOf(t); if (i < a || i > b) continue; c.fillStyle = col; c.fillRect(this.X(i) - this.bw / 2, 0, this.bw + .5, main); }
       // grille + échelle des prix
       const base = this.base = d.c[Math.max(0, Math.min(n - 1, Math.ceil(this.I(0))))], labs = this.v.sc === 'p' ? this.ticks((this.y0 / base - 1) * 100, (this.y1 / base - 1) * 100, this.ph).map((v) => base * (1 + v / 100)) : this.ticks(this.y0, this.y1, this.ph), times = this.timeTicks(a, b);
       if (T.grid) { c.strokeStyle = grid; c.lineWidth = 1; c.beginPath(); for (const p of labs) { const y = Math.round(this.Y(p)) + .5; c.moveTo(0, y); c.lineTo(pw, y); } for (const [i] of times) { const x = Math.round(this.X(i)) + .5; c.moveTo(x, 0); c.lineTo(x, main); } c.stroke(); }
       if (this.v.sep && this.tf < 1440 && this.bw * 1440 / this.tf > 26) { c.strokeStyle = light ? 'rgba(60,70,90,.35)' : 'rgba(170,180,200,.3)'; c.lineWidth = 1; c.setLineDash([2, 4]); c.beginPath(); let k = null; for (let i = Math.max(0, a - 1); i <= b; i++) { const q = Math.floor(this.local(d.t[i]) / 1440); if (k !== null && q !== k) { const x = Math.round(this.X(i) - this.bw / 2) + .5; c.moveTo(x, 0); c.lineTo(x, main); } k = q; } c.stroke(); c.setLineDash([]); } // début de chaque jour
-      if (ov && this.show.zones) this.zones(c, ov, a, b, true);
+      for (const o of OZ) this.zones(c, o, a, b, true);
       for (const l of this.layers) l.under?.(c, a, b, txt, main);
       if (this.show.trades) this.tradeBoxes(c, a, b);
       this.body(c, d, a, b, T, main); if (this.v.hl) this.ends(c, d, a, b, txt, main);
-      if (ov && this.show.lines) { this.plots(c, ov, a, b, 0, main); this.shapes(c, ov, a, b, main); for (const h of ov.h) if (h.pane !== 1) { c.strokeStyle = h.c || txt; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(0, this.Y(h.v)); c.lineTo(pw, this.Y(h.v)); c.stroke(); c.setLineDash([]); } }
-      if (ov && this.show.zones) this.zones(c, ov, a, b, false);
+      for (const o of OL) { this.plots(c, o, a, b, 0, main); this.shapes(c, o, a, b, main); for (const h of o.h) if (h.pane !== 1) { c.strokeStyle = h.c || txt; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(0, this.Y(h.v)); c.lineTo(pw, this.Y(h.v)); c.stroke(); c.setLineDash([]); } }
+      for (const o of OZ) this.zones(c, o, a, b, false);
       if (this.show.trades) this.tradeMarks(c, a, b, T, light);
       for (const l of this.layers) l.over?.(c, a, b, txt, main, light);
       const lp = d.c[n - 1], ly = this.Y(lp); if (this.v.lp) { c.strokeStyle = txt; c.lineWidth = 1; c.setLineDash([1, 4]); c.beginPath(); c.moveTo(0, ly); c.lineTo(pw, ly); c.stroke(); c.setLineDash([]); }
       if (this.ghost != null && !this.cross) { const x = this.X(this.indexOf(this.ghost)); c.strokeStyle = txt; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, main); c.stroke(); c.setLineDash([]); } // même heure que l'autre chart
       c.restore();
-      if (sub) this.subPane(c, ov, a, b, main, subH, pw, txt, line);
+      if (sub) this.subPane(c, { lines: OL.flatMap((o) => o.lines), h: OL.flatMap((o) => o.h) }, a, b, main, subH, pw, txt, line);
       ex.forEach((q, k) => { q.y0 = main + subH + exH * k; q.h = exH; c.save(); c.beginPath(); c.rect(0, q.y0, pw, exH); c.clip(); q.draw(c, a, b, pw, txt, light); c.restore(); c.setLineDash([]); c.font = FONT; });
       // axes
       c.fillStyle = T.bg; c.fillRect(pw, 0, this.axW, H); c.fillRect(0, H - this.axH, W, this.axH);

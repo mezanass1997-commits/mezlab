@@ -3,7 +3,7 @@
 (function (g) {
   'use strict';
   const MB = g.MB, DAY = 1440, OK = Number.isFinite, nan = (n) => new Float64Array(n).fill(NaN), mod = (a, b) => ((a % b) + b) % b;
-  const X = MB.ix = { list: [], by: {} }, tfm = (k) => k === 'D' ? 1440 : +k, mm = (s) => { const [h, m] = String(s).split(':'); return mod((+h || 0) * 60 + (+m || 0), DAY); };
+  const X = MB.ix = { list: [], by: {} }, tfm = (k) => MB.tfMin(k), mm = (s) => { const [h, m] = String(s).split(':'); return mod((+h || 0) * 60 + (+m || 0), DAY); };
   const C = { up: '#089981', dn: '#f23645', bl: '#4c8dff', or: '#f5a623', vi: '#8b7cf0', pu: '#ab47bc', cy: '#26c6da', ye: '#d4ac3a', gr: '#8b96ab', pk: '#e11d48', br: '#ea580c' };
 
   // ---- outils de calcul
@@ -35,7 +35,7 @@
 
   // ---- plus grand timeframe : i0 = première bougie du chart dans chaque grande bougie, nc = nombre de grandes bougies fermées
   const htf = (w, x, k) => {
-    if (!k || tfm(k) <= x.tf || !w.t.length) return null; const s = MB.aggregate(x.sym, { t: w.t, o: w.o, h: w.h, l: w.l, c: w.c, v: w.v, step: x.tfk }, k), m = s.t.length, i0 = s.i0 = new Int32Array(m + 1);
+    if (!k || tfm(k) <= x.tf || !w.t.length || (k !== 'D' && tfm(k) % x.tf)) return null; const s = MB.aggregate(x.sym, { t: w.t, o: w.o, h: w.h, l: w.l, c: w.c, v: w.v, step: x.tfk }, k), m = s.t.length, i0 = s.i0 = new Int32Array(m + 1);
     for (let j = 0; j < m; j++) i0[j] = MB.find(w.t, s.t[j]); i0[m] = w.t.length; s.nc = k !== 'D' && x.nc === w.t.length && w.t[x.nc - 1] + x.tf >= s.t[m - 1] + tfm(k) ? m : m - 1; return s;
   };
   const base = (w, x, k) => htf(w, x, k) || { t: w.t, o: w.o, h: w.h, l: w.l, c: w.c, v: w.v, nc: x.nc }, at = (s, j) => s.i0 ? s.i0[j] : j, end = (s, j) => s.i0 ? s.i0[j + 1] - 1 : j, eps = (x) => .5 * 10 ** -x.dec;
@@ -307,6 +307,6 @@
   // On calcule sur une fenêtre qui commence toujours au même endroit (par blocs de 2000), sinon les dessins changeraient pendant qu'on se déplace.
   const LIM = 10000, BL = 2000;
   X.range = (def, p, d, x) => { const n = d.t.length; if (def.full) return [0, n]; const wm = Math.max(BL, Math.min(150000, Math.ceil(def.warm?.(p, x) || 0))), near = x.a - wm >= n - LIM, z = near ? n : Math.min(n, Math.ceil((x.b + 1) / 1000) * 1000), s = Math.max(0, Math.floor(Math.min(near ? n - LIM : Infinity, x.a - wm) / BL) * BL); return [s, z]; };
-  X.run = (q, d, x) => { const def = X.by[q.k], p = X.p(q, x.sym), [s, z] = X.range(def, p, d, x), w = {}; for (const k of ['t', 'o', 'h', 'l', 'c', 'v']) w[k] = d[k] ? d[k].subarray(s, z) : null; const o = def.calc(w, { ...x, a: x.a - s, b: x.b - s, nc: Math.max(0, Math.min(z, x.nc) - s), off: s }, p); o.s = s; o.n = z - s; o.p = p; return o; };
+  X.run = (q, d, x) => { const def = X.by[q.k], p = X.p(q, x.sym), [s, z] = X.range(def, p, d, x), w = {}; if (p.tf && tfm(p.tf) > x.tf && p.tf !== 'D' && tfm(p.tf) % x.tf) return { s: 0, n: 0, p, msg: 'timeframe impossible depuis ce chart' }; for (const k of ['t', 'o', 'h', 'l', 'c', 'v']) w[k] = d[k] ? d[k].subarray(s, z) : null; const o = def.calc(w, { ...x, a: x.a - s, b: x.b - s, nc: Math.max(0, Math.min(z, x.nc) - s), off: s }, p); o.s = s; o.n = z - s; o.p = p; return o; };
   if (typeof module !== 'undefined') module.exports = MB;
 })(typeof self !== 'undefined' ? self : globalThis);

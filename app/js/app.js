@@ -7,7 +7,7 @@
   const sg = (x, d = 1, u = '') => (x > 0 ? '+' : x < 0 ? '−' : '') + nb(Math.abs(x), d) + u;
   const toNum = (s) => { const v = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(v) ? v : 0; };
   const MOIS = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
-  const TFN = Object.fromEntries(MB.TFS), tfMin = (t) => t === 'D' ? 1440 : +t;
+  const TFN = Object.fromEntries(MB.TFS), tfMin = MB.tfMin;
   const PER = [['3', '3 derniers mois'], ['6', '6 derniers mois'], ['12', '1 an'], ['36', '3 ans'], ['0', 'Tout, depuis 2020']];
   const THEMES = { ict: ['ICT', { bg: '#161824', up: '#ffffff', ub: '#ffffff', dn: '#2962ff', grid: false }], cla: ['Vert et rouge', { bg: '#131722', up: '#089981', ub: '#089981', dn: '#f23645', grid: true }], noir: ['Noir et gris', { bg: '#000000', up: '#ffffff', ub: '#ffffff', dn: '#6b7280', grid: false }], clair: ['Clair', { bg: '#ffffff', up: '#089981', ub: '#089981', dn: '#f23645', grid: true }], pap: ['Blanc et noir', { bg: '#ffffff', up: '#ffffff', ub: '#111318', dn: '#111318', grid: false }] };
 
@@ -17,7 +17,8 @@
   if (!MB.MARKETS[S.sym]) S.sym = 'US100'; if (!TFN[S.tf]) S.tf = '5';
   const saveSet = () => LS.set('mb.set', S);
   let draft = Object.assign({ id: null, name: '', src: '', sym: S.sym, tf: S.tf, per: '0', sp: null, com: 0, cfg: null, vals: null }, LS.get('mb.draft', {}));
-  for (const x of [S, draft]) if (!TFN[x.tf]) x.tf = '5';
+  for (const x of [S, draft]) if (!TFN[x.tf]) x.tf = '5'; if (MB.big(draft.tf) && draft.tf !== 'D') draft.tf = '60'; S.tfb = Array.isArray(S.tfb) ? S.tfb.filter((k) => TFN[k]) : ['1', '3', '5', '15', '30', '60', '240', 'D'];
+  const TFL = (k) => k === 'D' ? '1 jour' : k === 'W' ? '1 semaine' : k === 'M' ? '1 mois' : +k < 60 ? `${k} minute${+k > 1 ? 's' : ''}` : `${k / 60} heure${+k > 60 ? 's' : ''}`; App.acts.tfFav = (b) => { const k = b.dataset.k; S.tfb = S.tfb.includes(k) ? S.tfb.filter((q) => q !== k) : [...S.tfb, k]; saveSet(); b.setAttribute('aria-pressed', S.tfb.includes(k)); heads(); };
   const saveDraft = () => LS.set('mb.draft', draft);
   let INDEX = null, R = null, tab = 'sum', sel = -1, running = null;
 
@@ -33,7 +34,7 @@
   const info = (s) => INDEX.m[s], range = (sym, tf) => { const m = info(sym); return { sym, tf, years: m.years, from: m.from, to: m.to + 1 }; };
   const loadBars = (keep) => loadedP = load0(keep);
   async function load0(keep) {
-    const n = ++loading, m = info(S.sym), dc = MB.MARKETS[S.sym].dec; part = false; const small = +S.tf < 5 && S.tf !== 'D', W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
+    const n = ++loading, m = info(S.sym), dc = MB.MARKETS[S.sym].dec; part = false; const small = tfMin(S.tf) < 5, W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
     else if (!keep) { barsFrom = small ? Math.max(m.from, to - (S.tf === '1' ? 120 : 365) * 1440) : m.from; bars = null; chart.d = null; chart.msg = 'Chargement des bougies…'; chart.draw(); }
     try {
       const ask = { op: 'bars', sym: S.sym, tf: S.tf, years: m.years, from: barsFrom, to };
@@ -43,7 +44,7 @@
       const d = await rpc(0, ask); if (n !== loading) return; keep ||= part; part = false; bars = d; if (App.replay?.on) { chart.dec = MB.MARKETS[S.sym].dec; await App.replay.rebase(d); return; } chart.set(d, tfMin(S.tf), MB.MARKETS[S.sym].dec, keep); legend(d.t.length - 1, d); overlay(); App.barsReady?.();
     } catch (e) { if (n === loading) { part = false; if (chart.d) { toast('Toute l’histoire du marché n’est pas arrivée. Vérifie ta connexion et recharge la page.', 8000); return; } chart.msg = 'Impossible de charger les bougies. Vérifie ta connexion.'; chart.draw(); toast(e.message); } }
   }
-  function older() { const m = info(S.sym); if (!bars || +S.tf >= 5 || S.tf === 'D' || barsFrom <= m.from || older.busy) return; older.busy = true; barsFrom = Math.max(m.from, barsFrom - (S.tf === '1' ? 180 : 365) * 1440); loadBars(true).finally(() => { older.busy = false; }); }
+  function older() { const m = info(S.sym); if (!bars || tfMin(S.tf) >= 5 || barsFrom <= m.from || older.busy) return; older.busy = true; barsFrom = Math.max(m.from, barsFrom - (S.tf === '1' ? 180 : 365) * 1440); loadBars(true).finally(() => { older.busy = false; }); }
   function legend(i, d) {
     if (!d || !d.t.length) return; const f = (x) => chart.fmt(x), up = d.c[i] >= d.o[i];
     $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}</span>` + (S.cv?.oh === false ? '' : `<span>O <b>${f(d.o[i])}</b></span><span>H <b>${f(d.h[i])}</b></span><span>L <b>${f(d.l[i])}</b></span><span>C <b>${f(d.c[i])}</b></span><span>${sg((d.c[i] / d.o[i] - 1) * 100, 2, ' %')}</span>`);
@@ -66,7 +67,7 @@
   // ---- petites fenêtres
   const POPS = {
     sym: () => ['Marché', Object.entries(MB.MARKETS).map(([k, m]) => `<button type="button" class="li" data-sym="${k}" aria-pressed="${k === S.sym}"><span><b>${k}</b> <small>${esc(m.n)}</small></span></button>`).join('')],
-    tf: () => ['Timeframe', MB.TFS.map(([k, n]) => `<button type="button" class="li" data-tf="${k}" aria-pressed="${k === S.tf}">${n}</button>`).join('')],
+    tf: () => ['Timeframe', [['Minutes', (m) => m < 60], ['Heures', (m) => m >= 60 && m < 1440], ['Jours', (m) => m >= 1440]].map(([h, f]) => `<h3>${h}</h3>${MB.TFS.filter(([k]) => f(tfMin(k))).map(([k, n]) => `<div class="tr"><button type="button" data-tf="${k}" aria-pressed="${k === S.tf}"><span>${TFL(k)}</span></button><button type="button" class="tst pc" data-act="tfFav" data-k="${k}" aria-pressed="${S.tfb.includes(k)}" aria-label="Montrer ${n} dans la barre" title="Montrer dans la barre">${App.ic(App.STAR, 16)}</button></div>`).join('')}`).join('')],
     ind: () => ['Affichage', [['lines', 'Courbes et signaux du code'], ['zones', 'Zones, lignes et textes du code'], ['trades', 'Trades du backtest (SL et TP)'], ['table', 'Tableau du code'], ['kz', 'Killzones ICT'], ['news', 'Heure des news']].map(([k, n]) => `<button type="button" class="li" role="checkbox" data-show="${k}" aria-checked="${!!(k === 'kz' || k === 'news' ? S[k] : S.show[k])}">${n}<span class="ck"></span></button>`).join('') + `<h3>Aussi</h3><div class="kinds k3"><button type="button" data-pop="theme">Thème</button><button type="button" data-pop="lay">Mises en page</button><button type="button" data-pop="news">News</button></div>` + (R ? '' : '<p class="note">Lance d’abord un backtest pour voir ton code sur le chart.</p>')],
     theme: () => ['Thème du chart', `<div class="cards">${Object.entries(THEMES).map(([k, [n, t]]) => `<button type="button" class="card" data-theme="${k}" aria-pressed="${S.theme === k}">${mini(t)}${n}</button>`).join('')}</div>` + [['bg', 'Fond'], ['up', 'Bougie qui monte'], ['dn', 'Bougie qui descend']].map(([k, n]) => `<div class="f"><label for="c_${k}">${n}</label><input type="color" id="c_${k}" data-col="${k}" value="${theme()[k]}"></div>`).join('') + `<button type="button" class="li" role="checkbox" data-grid aria-checked="${!!theme().grid}">Grille<span class="ck"></span></button>`],
     set: () => ['Réglages', `<div class="f"><span id="sMo">Mode</span><div class="seg" role="group" aria-labelledby="sMo">${[['sombre', 'Sombre'], ['clair', 'Clair']].map(([k, n]) => `<button type="button" data-act="mode" data-v="${k}" aria-pressed="${S.mode === k}">${n}</button>`).join('')}</div></div><div class="f"><label for="sAcc">Compte ($)</label><input type="text" inputmode="decimal" id="sAcc" value="${nb(S.acc)}"></div><div class="f"><label for="sRisk">Risque par trade (%)</label><input type="text" inputmode="decimal" id="sRisk" value="${String(S.risk).replace('.', ',')}"></div><div class="f"><label for="sTz">Heure affichée</label><select id="sTz">${[['America/New_York', 'New York'], ['Africa/Casablanca', 'Maroc'], ['Europe/London', 'Londres'], ['UTC', 'UTC']].map(([k, n]) => `<option value="${k}"${k === S.tz ? ' selected' : ''}>${n}</option>`).join('')}</select></div><p class="note">Données de ${S.sym} : du ${day(info(S.sym).from)} au ${day(info(S.sym).to)}.${info(S.sym).holes.length ? ' Il manque des bougies de mars à juillet 2023.' : ''}</p>${App.cloud?.on ? App.cloud.html() : `<p class="note">${Store.online ? 'Tes codes, sessions, dessins et notes sont enregistrés en ligne : les mêmes sur le PC et le téléphone.' : 'Tes codes, sessions, dessins et notes sont enregistrés sur cet appareil.'}</p>`}${App.device?.html() || ''}<h3>Sauvegarde</h3><div class="kinds bk"><button type="button" data-act="bkSave">Tout sauvegarder</button><label class="b line file"><input id="bkFile" type="file" accept=".json,application/json">Restaurer</label></div><p class="note">Un fichier avec toutes tes stratégies, règles, notes, dessins et sessions. Il marche aussi dans la version HTML.</p>`],
@@ -94,7 +95,7 @@
   }
   function heads() {
     $('symName').textContent = S.sym; $('tfName').textContent = TFN[S.tf]; $('pSym').textContent = S.sym; $('pTf').textContent = TFN[S.tf];
-    $('tfs').innerHTML = MB.TFS.map(([k, n]) => `<button type="button" data-tf="${k}" aria-pressed="${k === S.tf}">${n}</button>`).join('');
+    $('tfs').innerHTML = MB.TFS.filter(([k]) => S.tfb.includes(k) || k === S.tf).map(([k, n]) => `<button type="button" data-tf="${k}" aria-pressed="${k === S.tf}">${n}</button>`).join('') + '<button type="button" data-pop="tf" aria-label="Tous les timeframes" title="Tous les timeframes"><i class="i dn"></i></button>';
     if (INDEX) $('upto').textContent = 'Données jusqu’au ' + day(info(S.sym).to);
   }
 
@@ -109,7 +110,7 @@
     $('delB').hidden = !draft.id || !Store.c.codes[draft.id];
     if (document.activeElement !== $('name')) $('name').value = draft.name; if (document.activeElement !== $('src') && $('src').value !== draft.src) $('src').value = draft.src;
     $('oSym').innerHTML = Object.entries(MB.MARKETS).map(([k, m]) => `<option value="${k}"${k === draft.sym ? ' selected' : ''}>${k}, ${esc(m.n)}</option>`).join('');
-    $('oTf').innerHTML = MB.TFS.map(([k, n]) => `<option value="${k}"${k === draft.tf ? ' selected' : ''}>${n}</option>`).join('');
+    $('oTf').innerHTML = MB.TFB.map(([k, n]) => `<option value="${k}"${k === draft.tf ? ' selected' : ''}>${n}</option>`).join('');
     $('oPer').innerHTML = PER.map(([k, n]) => `<option value="${k}"${k === draft.per ? ' selected' : ''}>${n}</option>`).join('');
     costs(); srcInfo(); if ($('oSet') && document.activeElement?.id !== 'oRR') $('oSet').innerHTML = App.setHtml?.(draft.id, 'o') || '';
   }
@@ -211,9 +212,9 @@
     return { ...r.ov, boxes: r.ov.boxes.filter((b) => !near(b[0]).some((t) => { const k = Math.abs(t.e - t.sl) || 1, hi = Math.max(b[1], b[3]), lo = Math.min(b[1], b[3]); return [t.sl, t.tp].some((p) => Number.isFinite(p) && eq(hi, Math.max(p, t.e), k) && eq(lo, Math.min(p, t.e), k)); })), labels: r.ov.labels.filter((l) => !(/\b(SL|TP)\b|BUY|SELL/i.test(l[2]) && near(l[0]).length) && !(/^\s*((SL|TP)\s*)?[+\-−]?[\d.,]+\s*R\s*$/i.test(l[2]) && end(l[0]))) };
   }
   function overlay() {
-    if (R?.kind === 'replay') { chart.show = { lines: S.show.lines, zones: S.show.zones, trades: true }; chart.tz = S.tz; $('ptable').hidden = true; if (App.ind) App.ind.apply(); else chart.setOverlay(null); return; }
+    if (R?.kind === 'replay') { chart.show = { lines: S.show.lines, zones: S.show.zones, trades: true }; chart.tz = S.tz; $('ptable').hidden = true; chart.setOverlay(null); App.ind?.apply(); return; }
     const r = R || overlay.r, on = r && r.sym === S.sym && r.tf === S.tf; chart.show = { lines: S.show.lines, zones: S.show.zones, trades: S.show.trades }; chart.tz = S.tz;
-    if (on) chart.setOverlay(S.show.trades && r.ov2 || r.ov); if (R && R.sym === S.sym && chart.trades !== R.sim?.trades) chart.setTrades(R.sim?.trades || []); chart.draw();
+    if (on) chart.setOverlay(S.show.trades && r.ov2 || r.ov); if (R && R.sym === S.sym && chart.trades !== R.sim?.trades) chart.setTrades(R.sim?.trades || []); App.ind?.apply(); chart.draw();
     const T = on && S.show.table && r.ov.table?.[0], el = $('ptable'); el.hidden = !T; if (!T) return;
     el.textContent = ''; const tb = document.createElement('table'), rows = Math.max(...T.cells.map((c) => c.length)); el.style.background = T.bg || '#1c1f2e';
     // le moteur range les cellules par ligne
@@ -346,7 +347,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     if (q('[data-close]')) closePop();
     else if ((x = q('[data-page]')) && x !== app) page(x.dataset.page);
     else if ((x = q('[data-sym]'))) { closePop(); setSym(x.dataset.sym, S.tf); setDraft({ sym: S.sym, sp: null }); }
-    else if ((x = q('[data-tf]'))) { closePop(); setSym(S.sym, x.dataset.tf); setDraft({ tf: S.tf }); }
+    else if ((x = q('[data-tf]'))) { closePop(); setSym(S.sym, x.dataset.tf); if (S.tf !== 'W' && S.tf !== 'M') setDraft({ tf: S.tf }); }
     else if ((x = q('[data-show=news]'))) { App.acts.news(); x.setAttribute('aria-checked', !!S.news); }
     else if ((x = q('[data-show=kz]'))) { App.acts.kz(); x.setAttribute('aria-checked', !!S.kz); }
     else if ((x = q('[data-show]'))) { S.show = { ...S.show, [x.dataset.show]: !S.show[x.dataset.show] }; saveSet(); x.setAttribute('aria-checked', S.show[x.dataset.show]); overlay(); }
@@ -393,7 +394,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
 
   // ---- démarrage
   heads(); applyTheme(); chart.tz = S.tz; place();
-  const VIDE = () => ({ id: null, name: '', src: '', sym: S.sym, tf: S.tf, per: '0', sp: null, com: 0, cfg: null, vals: null });
+  const VIDE = () => ({ id: null, name: '', src: '', sym: S.sym, tf: MB.big(S.tf) && S.tf !== 'D' ? '60' : S.tf, per: '0', sp: null, com: 0, cfg: null, vals: null });
   if (!draft.id && /Exemple : croisement EMA 20 \/ 50/.test(draft.src)) { draft = VIDE(); saveDraft(); } // l'ancien exemple : l'app s'ouvre vide
   chip();
   App.navs?.();

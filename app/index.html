@@ -126,7 +126,7 @@
         <div class="row"><label for="saved">Mes codes</label><select id="saved"></select><button type="button" class="b line" id="newB"><i class="i plus"></i>Nouveau</button><button type="button" class="b line del" id="delB" aria-label="Supprimer cette stratégie"><i class="i bin"></i><span class="pc">Supprimer</span></button></div>
         <div class="row"><label for="name">Nom</label><input id="name" type="text" autocomplete="off" maxlength="60" placeholder="Nom de la stratégie"><label class="b line file"><input id="file" type="file" accept=".pine,.txt,text/plain">Ouvrir un fichier</label></div>
         <textarea id="src" aria-label="Code Pine" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" placeholder="Colle ici ton code Pine (indicator ou strategy, version 5 ou 6)"></textarea>
-        <p class="note" id="srcInfo"></p>
+        <div class="row put"><p class="note" id="srcInfo"></p><button type="button" class="b line" data-act="inPut"><i class="i ind"></i>Mettre sur le chart</button></div>
       </div>
       <aside class="opt">
         <h3>Où tester</h3>
@@ -192,6 +192,7 @@
 <script src="js/journal.js"></script>
 <script src="js/auto.js"></script>
 <script src="js/vue.js"></script>
+<script src="js/editeur.js"></script>
 <script src="js/labo.js"></script>
 <script src="js/mix.js"></script>
 <script src="js/rr.js"></script>

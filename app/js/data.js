@@ -14,7 +14,11 @@
     USDCAD: { n: 'Dollar / Dollar canadien', day: 17, dec: 5, spread: .00015, type: 'forex', cur: 'CAD', alias: /^USDCAD/ },
     USDCHF: { n: 'Dollar / Franc suisse', day: 17, dec: 5, spread: .00015, type: 'forex', cur: 'CHF', alias: /^USDCHF/ }
   };
-  MB.TFS = [['1', '1m'], ['3', '3m'], ['5', '5m'], ['15', '15m'], ['30', '30m'], ['60', '1h'], ['240', '4h'], ['D', '1J']];
+  MB.TFS = [['1', '1m'], ['2', '2m'], ['3', '3m'], ['5', '5m'], ['10', '10m'], ['15', '15m'], ['30', '30m'], ['45', '45m'], ['60', '1h'], ['120', '2h'], ['180', '3h'], ['240', '4h'], ['D', '1J'], ['W', '1 sem.'], ['M', '1 mois']];
+  MB.big = (tf) => tf === 'D' || tf === 'W' || tf === 'M'; // jour, semaine, mois : leur durée n'est pas fixe
+  MB.tfMin = (tf) => tf === 'D' ? 1440 : tf === 'W' ? 10080 : tf === 'M' ? 43200 : +tf; MB.tfKey = (m) => m === 1440 ? 'D' : m === 10080 ? 'W' : m === 43200 ? 'M' : String(m);
+  MB.TFB = MB.TFS.filter((q) => q[0] !== 'W' && q[0] !== 'M'); // timeframes des backtests
+  const even = (tf) => +tf <= 60 && 60 % +tf === 0; // 45m, 2h… partent du début de la journée du marché
   MB.symbolOf = (id) => {
     const t = String(id || '').toUpperCase().split(':').pop().replace(/[^A-Z0-9! ]/g, '');
     return Object.keys(MB.MARKETS).find((k) => MB.MARKETS[k].alias.test(t)) || null;
@@ -93,7 +97,7 @@
   };
   // ---- début de la bougie (minutes UTC) qui contient la minute m
   MB.barStart = (sym, tf, m) => {
-    if (tf !== 'D' && tf !== 'W' && tf !== 'M' && +tf <= 60) return Math.floor(m / +tf) * +tf;
+    if (even(tf)) return Math.floor(m / +tf) * +tf;
     const day = MB.MARKETS[sym].day;
     const off = day == null ? 0 : MB.nyOffset(m), base = day == null ? 0 : day * 60;
     const loc = m + off - base, d0 = Math.floor(loc / 1440) * 1440;
@@ -108,7 +112,7 @@
   MB.aggregate = (sym, s, tf) => {
     if (String(s.step) === String(tf)) return s;
     const n = s.t.length, T = [], O = [], H = [], L = [], C = [], V = s.v ? [] : null;
-    const simple = tf !== 'D' && tf !== 'W' && tf !== 'M' && +tf <= 60, w = +tf;
+    const simple = even(tf), w = +tf;
     let k = NaN, j = -1, end = -Infinity;
     for (let i = 0; i < n; i++) {
       const m = s.t[i];

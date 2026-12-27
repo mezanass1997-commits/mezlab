@@ -3,8 +3,8 @@
   'use strict';
   const MB = g.MB, RE = MB.RE || {};
   const med = (a) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
-  MB.WARM = { 1: 12, 3: 30, 5: 60, 15: 120, 30: 200, 60: 200, 240: 500, D: 900 };
-  MB.BPD = { 1: 1400, 3: 470, 5: 285, 15: 96, 30: 48, 60: 24, 240: 6, D: 1 };
+  MB.WARM = { 1: 12, 2: 20, 3: 30, 5: 60, 10: 90, 15: 120, 30: 200, 45: 200, 60: 200, 120: 300, 180: 400, 240: 500, D: 900 };
+  MB.BPD = { 1: 1400, 2: 700, 3: 470, 5: 285, 10: 143, 15: 96, 30: 48, 45: 32, 60: 24, 120: 12, 180: 8, 240: 6, D: 1 };
   // découpe la période en morceaux que la mémoire du téléphone ou du PC supporte
   MB.plan = (from, to, tf, first, cap) => {
     const warm = MB.WARM[tf], per = MB.BPD[tf] * 5 / 7, days = Math.max(7, Math.floor(cap / per) - warm), out = [];

@@ -9,16 +9,16 @@ const load = (name) => files[name] ??= (async () => {
 const year = (m) => new Date(m * 6e4).getUTCFullYear();
 // bougies d'un marché ; pour 1 et 3 minutes, seulement les années utiles
 async function get(sym, tf, from, to, years) {
-  if (tf === '1' || tf === '3') {
+  if (+tf < 5) {
     const a = Math.max(years[0], year(from)), b = Math.min(years[years.length - 1], year(to)), k = `${sym}1:${a}-${b}`;
     const one = series[k] ??= Promise.all(years.filter((y) => y >= a && y <= b).map((y) => load(`${sym}_1_${y}.json`))).then(MB.join);
-    return tf === '1' ? one : series[k + '/3'] ??= one.then((s) => MB.aggregate(sym, s, '3'));
+    return tf === '1' ? one : series[k + '/' + tf] ??= one.then((s) => MB.aggregate(sym, s, tf));
   }
   return series[sym + tf] ??= load(sym + '_5.json').then((s) => MB.aggregate(sym, s, tf));
 }
 // les derniers mois (petit fichier de tools/recent.cjs), pour montrer le chart tout de suite. null si tout est déjà là ou si le petit fichier manque
 async function recent(sym, tf, years) {
-  const low = tf === '1' || tf === '3', k = `${sym}_${low ? 1 : 5}r.json`; if (has.has(low ? `${sym}_1_${years[years.length - 1]}.json` : sym + '_5.json') || miss.has(k)) return null;
+  const low = +tf < 5, k = `${sym}_${low ? 1 : 5}r.json`; if (has.has(low ? `${sym}_1_${years[years.length - 1]}.json` : sym + '_5.json') || miss.has(k)) return null;
   let s; try { s = await load(k); } catch { miss.add(k); return null; } const q = MB.aggregate(sym, s, tf); return q === s ? s : MB.slice(q, q.t[1], null); // la première grande bougie est coupée : on l'enlève
 }
 const ops = {
@@ -36,14 +36,14 @@ const ops = {
     return [r];
   },
   // un indicateur pendant le replay : le code ne reçoit que ce qui existe à la minute T. La bougie en cours des grands timeframes est refaite avec le passé seulement
-  async ind({ code, sym, tf, years, T, warm }) {
+  async ind({ code, sym, tf, years, T, warm, all }) {
     if (!engine) { importScripts('../vendor/pinets.min.browser.js'); engine = PineTSLib.PineTS; }
     const low = +tf < 5 ? '1' : '5', g = async (s, k) => {
-      const y = k === '1' || k === '3' ? years : years, q = await get(s, k, warm - 1440, T, y), n = MB.find(q.t, T); if (!n) return MB.slice(q, 0, 0); const i = n - 1, end = /^\d+$/.test(k) ? q.t[i] + +k : q.t[i + 1] ?? Infinity; if (end <= T) return MB.slice(q, q.t[0], T); if (s === sym && k === tf) return MB.slice(q, q.t[0], q.t[i]);
+      const y = years, q = await get(s, k, warm - 1440, T, y), n = MB.find(q.t, T); if (!n) return MB.slice(q, 0, 0); if (all) return MB.slice(q, q.t[0], T); const i = n - 1, end = /^\d+$/.test(k) ? q.t[i] + +k : q.t[i + 1] ?? Infinity; if (end <= T) return MB.slice(q, q.t[0], T); if (s === sym && k === tf) return MB.slice(q, q.t[0], q.t[i]);
       const F = await get(s, low, warm - 1440, T, y), a = MB.find(F.t, q.t[i]), z = MB.find(F.t, T), o = { ...MB.slice(q, q.t[0], T) }; if (z <= a) return MB.slice(q, q.t[0], q.t[i]); for (const x of ['h', 'l', 'c', 'v']) if (o[x]) o[x] = Float64Array.from(o[x]);
       let h = -Infinity, l = Infinity, v = 0; for (let j = a; j < z; j++) { h = Math.max(h, F.h[j]); l = Math.min(l, F.l[j]); v += F.v?.[j] || 0; } const e = o.t.length - 1; o.h[e] = h; o.l[e] = l; o.c[e] = F.c[z - 1]; if (o.v) o.v[e] = v; return o;
     };
-    const B = MB.slice(await g(sym, tf), warm, T), r = await MB.runPine(engine, code, { sym, tf, get: g, warm, from: B.t[0], end: T, to: T, now: T, draw: true }); return [{ d: MB.zonesOnly(r.draw, r.sig, B), n: B.t.length }];
+    const B = MB.slice(await g(sym, tf), warm, T), r = await MB.runPine(engine, code, { sym, tf, get: g, warm, from: B.t[0], end: T, to: T, now: T, draw: true }); return [{ d: all ? { ...r.draw, table: null } : MB.zonesOnly(r.draw, r.sig, B), n: B.t.length, t: Float64Array.from(B.t) }]; // all : hors replay, tout le dessin du code
   },
   // jusqu'où chaque trade est allé (bougies de 5 minutes)
   async runup({ sym, years, list }) { const a = Math.min(...list.map((t) => t.t0)) - 60, b = Math.max(...list.map((t) => t.t1)) + 7200, B = MB.slice(await get(sym, '5', a, b, years), a, b); return [MB.excursion(B, list)]; },
