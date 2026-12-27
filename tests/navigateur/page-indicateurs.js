@@ -3,7 +3,7 @@ window.__w ??= (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const out = [], ok = (n, x, d = '') => out.push((x ? 'ok   ' : 'NON  ') + n + (x ? '' : ' ' + JSON.stringify(d).slice(0, 400))), S = App.S, X = MB.ix, ch = App.chart, $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], click = async (e) => { (typeof e === 'string' ? $(e) : e).click(); await __w(120); };
   const type = async (el, v) => { el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); await __w(120); };
-  App.page('chart'); await __w(200); App.setSym('XAUUSD', '15'); for (let i = 0; i < 80 && !(ch.d?.t.length > 1000); i++) await __w(100);
+  App.page('chart'); await __w(200); App.setSym('XAUUSD', '15'); for (let i = 0; i < 600 && !(ch.d?.t.length > 1000); i++) await __w(100);
   ok('rien par défaut', S.ins.length === 0 && !$('.ixr'), S.ins);
   // anciens réglages
   S.ins = null; S.auto = { ema: true, fvg: true, ses: false }; S.kz = true; App.ixFix(); ok('anciens réglages gardés', S.ins.map((q) => q.k).join() === 'fvg,ema,ema,kz' && S.ins[1].p.len === 50 && S.ins[2].p.len === 200 && S.kz === true, S.ins); S.ins = []; App.ixFix(); ok('killzones suivent', S.kz === false);

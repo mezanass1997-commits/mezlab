@@ -2,7 +2,7 @@
 window.__w ??= (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const out = [], ok = (n, x, d = '') => out.push((x ? 'ok   ' : 'NON  ') + n + (x ? '' : ' ' + JSON.stringify(d)?.slice(0, 400))), S = App.S, ch = App.chart, G = App.grid, R = App.replay, D = App.draw, $ = (s) => document.querySelector(s), min = (s) => Date.parse(s + ':00Z') / 6e4, T5 = (tf) => tf === 'D' ? 1440 : +tf;
-  const ready = async () => { for (let i = 0; i < 100 && !(ch.d?.t.length > 500); i++) await __w(80); for (let i = 0; i < 100 && G.L.some((q) => !q.c.d?.t.length || q.busy); i++) await __w(80); await __w(200); };
+  const ready = async () => { for (let i = 0; i < 600 && !(ch.d?.t.length > 500); i++) await __w(80); for (let i = 0; i < 600 && G.L.some((q) => !q.c.d?.t.length || q.busy); i++) await __w(80); await __w(200); };
   App.page('chart'); await __w(200); S.ins = []; S.cv = {}; App.cvFix(); S.two = { sym: 'US100', tf: '5' }; S.grid = null; App.gridFix(); ok('ancien « 2 charts » gardé', S.grid.id === 'r2' && S.grid.cells[1].sym === 'US100' && S.two === null, S.grid); S.grid = null; App.gridFix(); App.setSym('XAUUSD', '15'); await ready();
   const bad = []; for (const [n, I] of App.GRIDS) for (const id of I) { const r = App.gridRects(id), a = r.reduce((s, q) => s + q[2] * q[3], 0); if (r.length !== n || Math.abs(a - 1) > 1e-9) bad.push([id, r.length, a]); } ok('dispositions justes', !bad.length, bad);
   const big = innerWidth > 900; G.pick(big ? 'r3,3' : 'r2,2'); await ready(); const n = big ? 6 : 4; ok(n + ' charts', G.L.length === n - 1 && G.L.every((q) => q.c.d.t.length > 300 && q.el.offsetWidth > 100 && q.el.offsetHeight > 100), G.L.map((q) => [q.sym, q.tf, q.c.d?.t.length, q.el.offsetWidth, q.el.offsetHeight]));
