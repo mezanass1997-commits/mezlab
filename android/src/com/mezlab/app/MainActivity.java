@@ -26,10 +26,10 @@ public class MainActivity extends Activity {
     super.onCreate(b);
     final String url = getString(R.string.url), host = Uri.parse(url).getHost();
     web = new WebView(this);
-    web.setBackgroundColor(0xFF0C1019);
+    web.setBackgroundColor(0xFF121214);
     // une WebView ignore ses propres marges : c'est le cadre autour qui laisse la place à l'heure, à la caméra, au clavier et à la barre du bas
     root = new FrameLayout(this);
-    root.setBackgroundColor(0xFF0C1019);
+    root.setBackgroundColor(0xFF121214);
     root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
