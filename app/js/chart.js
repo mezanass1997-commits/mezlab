@@ -18,7 +18,7 @@
       this.d = null; this.bw = 8; this.right = 0; this.auto = true; this.y0 = 0; this.y1 = 1; this.cross = null; this.trades = []; this.sel = null;
       this.ov = null; this.show = { lines: true, zones: true, trades: true }; this.tz = 'America/New_York'; this.dec = 2;
       this.theme = { bg: '#161824', up: '#ffffff', ub: '#ffffff', dn: '#2962ff', grid: false };
-      this.axW = 66; this.axH = 26; this.msg = ''; this.layers = []; this.cut = null; this.hideDate = false;
+      this.axW = 66; this.axH = 26; this.msg = ''; this.layers = []; this.cut = null; this.hideDate = false; this.panes = []; this.paneK = .2;
       new ResizeObserver(() => this.size()).observe(el); this.size(); this.events();
     }
     size() {
@@ -37,8 +37,8 @@
       this.auto = true; this.idx(); this.draw();
     }
     view(d) { this.d = d; this.draw(); } // replay : les mêmes bougies, coupées à l'heure du replay
-    follow() { const n = this.d.t.length, v = this.pw / this.bw; if (n > this.right - v * .06) this.right = n + v * .12; }
-    end() { if (this.d) { this.right = this.d.t.length + Math.min(12, this.pw / this.bw * .12); this.draw(); } }
+    follow() { const n = this.d.t.length, v = this.pw / this.bw; const r = (this.room || 0) / this.bw; if (n > this.right - Math.max(v * .06, r) || n < this.right - v * .95) this.right = n + Math.max(v * .12, r); }
+    end() { if (this.d) { this.right = this.d.t.length + Math.max(Math.min(12, this.pw / this.bw * .12), (this.room || 0) / this.bw); this.draw(); } }
     get pw() { return Math.max(50, (this.W || 300) - this.axW); }
     setOverlay(o) { this.ov = o; this.idx(); this.draw(); }
     setTrades(t) { this.trades = t || []; this.sel = null; this.draw(); }
@@ -77,8 +77,8 @@
       c.addEventListener('pointerdown', (e) => {
         const [x, y] = pos(e); c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;
         if (P.size === 2) { if (mode === 'ext') this.on.up?.(sx, sy, true); clearTimeout(hold); const [a, b] = [...P.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); mode = 'pinch'; this.cross = null; return; }
-        sx = x; sy = y; r0 = this.right; ya = this.y0; yb = this.y1; mode = x > this.pw ? 'price' : y > this.H - this.axH ? 'time' : 'pan';
-        if (mode === 'pan' && this.d && this.on.down?.(x, y, e)) { mode = 'ext'; this.cross = null; this.draw(); return; }
+        sx = x; sy = y; r0 = this.right; ya = this.y0; yb = this.y1; mode = x > this.pw ? 'price' : y > this.H - this.axH ? 'time' : 'pan'; if (this.edge(y, e.pointerType !== 'mouse')) { mode = 'split'; return; }
+        if (mode === 'pan' && this.d && !(this.panes.length && y > this.mainH) && this.on.down?.(x, y, e)) { mode = 'ext'; this.cross = null; this.draw(); return; }
         if (e.pointerType !== 'mouse') { if (this.cross && mode === 'pan') this.cross = null; hold = setTimeout(() => { if (!moved && mode === 'pan') { mode = 'cross'; this.cross = [sx, sy]; this.draw(); } }, 330); }
       });
       c.addEventListener('pointermove', (e) => {
@@ -87,8 +87,9 @@
         if (!this.d) return;
         if (mode === 'pinch' && P.size === 2) { const [a, b] = [...P.values()], q = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch > 10) this.zoom(q / pinch, (a[0] + b[0]) / 2); pinch = q; return; }
         if (mode === 'ext') { this.on.move?.(Math.min(x, this.pw - 1), Math.max(0, Math.min(y, this.H - this.axH)), e); this.draw(); return; }
-        if (!mode) { if (e.pointerType === 'mouse') { this.cross = x < this.pw && y < this.H - this.axH ? [x, y] : null; c.style.cursor = x > this.pw ? 'ns-resize' : y > this.H - this.axH ? 'ew-resize' : this.on.hover?.(x, y) || 'crosshair'; this.draw(); } return; }
+        if (!mode) { if (e.pointerType === 'mouse') { this.cross = x < this.pw && y < this.H - this.axH ? [x, y] : null; c.style.cursor = this.edge(y) ? 'row-resize' : x > this.pw ? 'ns-resize' : y > this.H - this.axH ? 'ew-resize' : this.on.hover?.(x, y) || 'crosshair'; this.draw(); } return; }
         if (Math.hypot(x - sx, y - sy) > 5) { moved = true; clearTimeout(hold); }
+        if (mode === 'split') { const m = this.panes.length; this.paneK = Math.max(.08, Math.min(.4, (this.H - this.axH - y) / m / (this.H - this.axH))); this.on.split?.(this.paneK); this.draw(); return; } // séparateur : change la hauteur des panneaux
         if (mode === 'cross') { this.cross = [Math.min(x, this.pw - 1), y]; this.draw(); return; }
         if (!moved) return;
         if (mode === 'pan') { this.right = r0 - (x - sx) / this.bw; if (!this.auto) { const k = (y - sy) / this.ph * (yb - ya); this.y0 = ya + k; this.y1 = yb + k; } this.cross = e.pointerType === 'mouse' ? [x, y] : null; this.clamp(); this.draw(); }
@@ -114,6 +115,7 @@
         if (s) { this.right += s * Math.max(1, this.pw / this.bw * .08); this.clamp(); this.draw(); e.preventDefault(); } else if (e.key === '+' || e.key === '=') this.zoom(1.2, this.pw * .7); else if (e.key === '-') this.zoom(1 / 1.2, this.pw * .7); else if (e.key === 'End') this.end();
       });
     }
+    edge(y, fat) { return !!this.panes.length && Math.abs(y - this.panes[0].y0) < (fat ? 11 : 5); }
     hit(x, y) {
       if (!this.show.trades) return null;
       let b = null;
@@ -134,7 +136,7 @@
       c.setTransform(this.k, 0, 0, this.k, 0, 0); c.fillStyle = T.bg; c.fillRect(0, 0, W, H); c.font = FONT; c.textBaseline = 'middle';
       const d = this.d; if (!d || !d.t.length) { c.fillStyle = txt; c.textAlign = 'center'; c.fillText(this.msg || '', W / 2, H / 2); return; }
       const pw = this.pw, n = d.t.length, ov = this.ov, sub = ov && this.show.lines && ov.lines.some((l) => l.pane === 1 && l.seg.length);
-      const subH = sub ? Math.round((H - this.axH) * .24) : 0, main = H - this.axH - subH;
+      const area = H - this.axH, subH = sub ? Math.round(area * .24) : 0, ex = this.panes = this.layers.flatMap((l) => l.panes?.() || []), exH = ex.length ? Math.round(Math.min(Math.max(56, area * this.paneK), area * .6 / ex.length)) : 0, main = this.mainH = area - subH - exH * ex.length;
       this.top = 10; this.ph = main - 20;
       const a = Math.max(0, Math.floor(this.I(0)) - 1), b = Math.min(n - 1, Math.ceil(this.I(pw)) + 1);
       if (this.auto) {
@@ -162,19 +164,21 @@
       const lp = d.c[n - 1], ly = this.Y(lp); c.strokeStyle = txt; c.setLineDash([1, 4]); c.beginPath(); c.moveTo(0, ly); c.lineTo(pw, ly); c.stroke(); c.setLineDash([]);
       c.restore();
       if (sub) this.subPane(c, ov, a, b, main, subH, pw, txt, line);
+      ex.forEach((q, k) => { q.y0 = main + subH + exH * k; q.h = exH; c.save(); c.beginPath(); c.rect(0, q.y0, pw, exH); c.clip(); q.draw(c, a, b, pw, txt, light); c.restore(); c.setLineDash([]); c.font = FONT; });
       // axes
       c.fillStyle = T.bg; c.fillRect(pw, 0, this.axW, H); c.fillRect(0, H - this.axH, W, this.axH);
       c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, H - this.axH + .5); c.lineTo(W, H - this.axH + .5); c.stroke();
       c.fillStyle = txt; c.textAlign = 'left'; for (const p of labs) { const y = this.Y(p); if (y > 8 && y < main - 6 && Math.abs(y - ly) > 16) c.fillText(this.fmt(p), pw + 6, y); }
       c.textAlign = 'center'; for (const [i, s, big] of times) { const x = this.X(i); if (x > 18 && x < pw - 14) { c.font = big ? BOLD : FONT; c.fillText(s, x, H - this.axH / 2); } } c.font = FONT;
       if (sub && this._sub) { const q = this._sub; c.textAlign = 'left'; for (const p of this.ticks(q.lo, q.hi, q.h)) { const y = q.Y(p); if (y > q.y0 + 8 && y < q.y0 + q.h - 8) c.fillText(String(Math.abs(p) >= 1000 ? Math.round(p) : +p.toFixed(4)), pw + 6, y); } }
+      for (const q of ex) { c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, q.y0 + .5); c.lineTo(W, q.y0 + .5); c.stroke(); c.fillStyle = txt; c.textAlign = 'left'; q.axis(c, pw, txt); }
       if (ly > 0 && ly < main) this.tag(c, pw, ly, this.fmt(lp), '#465069');
       if (this.show.trades && this.sel) for (const [p, col] of [[this.sel.e, '#2257e7'], [this.sel.sl, '#c81e2e'], [this.sel.tp, '#067a67']]) if (Number.isFinite(p)) this.tag(c, pw, this.Y(p), this.fmt(p), col);
       for (const l of this.layers) l.axis?.(c, pw, main);
       if (this.cross) this.crosshair(c, d, n, pw, H, main, light);
       this.on.view?.(a, b);
     }
-    tag(c, x, y, s, col) { c.fillStyle = col; c.beginPath(); c.roundRect(x + 1, y - 10, this.axW - 2, 20, 3); c.fill(); c.fillStyle = '#fff'; c.font = BOLD; c.textAlign = 'left'; c.fillText(s, x + 6, y + .5); c.font = FONT; }
+    tag(c, x, y, s, col, ink = '#fff') { c.fillStyle = col; c.beginPath(); c.roundRect(x + 1, y - 10, this.axW - 2, 20, 3); c.fill(); c.fillStyle = ink; c.font = BOLD; c.textAlign = 'left'; c.fillText(s, x + 6, y + .5); c.font = FONT; }
     ticks(lo, hi, h) { const raw = (hi - lo) / Math.max(2, h / 50), e = 10 ** Math.floor(Math.log10(raw)), st = PSTEP.find((q) => q * e >= raw) * e, out = []; for (let p = Math.ceil(lo / st) * st; p <= hi && out.length < 60; p += st) out.push(p); return out; }
     local(t) { return t + MB.tzOffset(this.tz, t); }
     timeTicks(a, b) {
@@ -299,7 +303,7 @@
     crosshair(c, d, n, pw, H, main, light) {
       const [x, y] = this.cross, i = Math.max(0, Math.round(this.I(x))), q = Math.min(n - 1, i), cx = this.X(i), col = light ? '#5b6577' : '#8b96ab';
       c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, H - this.axH); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]);
-      if (y < main) this.tag(c, pw, y, this.fmt(this.P(y)), '#33405c');
+      if (y < main) this.tag(c, pw, y, this.fmt(this.P(y)), '#33405c'); else this.panes.find((q) => y >= q.y0 && y < q.y0 + q.h)?.cross(c, pw, y);
       const s = this.when(this.timeAt(i)); c.font = BOLD; const w = c.measureText(s).width + 14, tx = Math.max(w / 2, Math.min(pw - w / 2, cx)); c.fillStyle = '#33405c'; c.beginPath(); c.roundRect(tx - w / 2, H - this.axH + 3, w, 20, 3); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(s, tx, H - this.axH / 2 + .5); c.font = FONT;
       this.on.bar?.(q, d);
     }

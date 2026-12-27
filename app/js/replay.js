@@ -17,11 +17,11 @@
     need(T) { return !this.B || T < this.b0 + 1440 || (T > this.b1 - 1440 && this.b1 < info(this.sym).to); }
     end(i) { const t = this.F.t; return this.tf === 'D' ? (i + 1 < t.length ? t[i + 1] : info(this.sym).to + 1) : t[i] + this.w; }
     idx(T) { return Math.max(0, MB.find(this.F.t, T) - 1); }
-    restore() { const s = this.old; if (s) { [this.F.h[s.i], this.F.l[s.i], this.F.c[s.i]] = [s.h, s.l, s.c]; this.old = null; } }
+    restore() { const s = this.old; if (s) { [this.F.h[s.i], this.F.l[s.i], this.F.c[s.i]] = [s.h, s.l, s.c]; if (this.F.v) this.F.v[s.i] = s.v; this.old = null; } }
     show(T, follow) {
       this.restore(); const F = this.F, i = this.idx(T);
-      if (T < this.end(i)) { const B = this.B, a = MB.find(B.t, F.t[i]), z = MB.find(B.t, T); if (z > a) { let h = -Infinity, l = Infinity; for (let k = a; k < z; k++) { if (B.h[k] > h) h = B.h[k]; if (B.l[k] < l) l = B.l[k]; } this.old = { i, h: F.h[i], l: F.l[i], c: F.c[i] }; F.h[i] = h; F.l[i] = l; F.c[i] = B.c[z - 1]; } }
-      const n = i + 1, d = { step: F.step }; for (const k of ['t', 'o', 'h', 'l', 'c']) d[k] = F[k].subarray(0, n); this.c.cut = T; this.c.view(d); if (follow) this.c.follow(); return i;
+      if (T < this.end(i)) { const B = this.B, a = MB.find(B.t, F.t[i]), z = MB.find(B.t, T); if (z > a) { let h = -Infinity, l = Infinity, v = 0; for (let k = a; k < z; k++) { if (B.h[k] > h) h = B.h[k]; if (B.l[k] < l) l = B.l[k]; if (B.v) v += B.v[k]; } this.old = { i, h: F.h[i], l: F.l[i], c: F.c[i], v: F.v?.[i] }; F.h[i] = h; F.l[i] = l; F.c[i] = B.c[z - 1]; if (F.v) F.v[i] = v; } }
+      const n = i + 1, d = { step: F.step }; for (const k of ['t', 'o', 'h', 'l', 'c', 'v']) if (F[k]) d[k] = F[k].subarray(0, n); this.c.cut = T; this.c.view(d); if (follow) this.c.follow(); return i;
     }
     leave() { this.restore(); this.c.cut = null; if (this.F) this.c.view(this.F); }
   }
@@ -168,7 +168,7 @@
   two.sync = async () => {
     two.lead = 1;
     const on = !!S.two, mid = document.querySelector('.mid'); mid.classList.toggle('two', on); $('two').hidden = !on; if (!on) { chart.size(); return; }
-    if (!two.c) { two.c = new MB.Chart($('chart2'), { view: () => { if (two.lead === 2 && two.c.d) link(two.c, chart); } }); two.v = new View(two.c); }
+    if (!two.c) { two.c = new MB.Chart($('chart2'), { view: () => { if (two.lead === 2 && two.c.d) link(two.c, chart); } }); two.v = new View(two.c); App.ixLayer(two.c); }
     const { sym, tf } = S.two, m = info(sym); two.c.setTheme(App.theme()); two.c.tz = S.tz; two.c.hideDate = X.on && X.hide; two.c.dec = MB.MARKETS[sym].dec;
     $('two').innerHTML = `<select id="tSym" aria-label="Marché du 2e chart">${Object.keys(MB.MARKETS).map((k) => `<option${k === sym ? ' selected' : ''}>${k}</option>`).join('')}</select><select id="tTf" aria-label="Timeframe du 2e chart">${MB.TFS.map(([k, n]) => `<option value="${k}"${k === tf ? ' selected' : ''}>${n}</option>`).join('')}</select><button type="button" class="b ic" data-act="two" aria-label="Fermer le 2e chart"><i class="i x"></i></button>`;
     const key = sym + tf, T = X.on ? X.T : m.to, small = +tf < 5 && tf !== 'D', from = small ? Math.max(m.from, T - 150 * 1440) : m.from, n = two.n = (two.n || 0) + 1;

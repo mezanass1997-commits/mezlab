@@ -19,7 +19,7 @@ async function get(sym, tf, from, to, years) {
 const ops = {
   async bars({ sym, tf, from, to, years }) {
     const s = MB.slice(await get(sym, tf, from, to, years), from, to), o = {};
-    for (const k of ['t', 'o', 'h', 'l', 'c', 's']) if (s[k]) o[k] = Float64Array.from(s[k]);
+    for (const k of ['t', 'o', 'h', 'l', 'c', 'v', 's']) if (s[k]) o[k] = Float64Array.from(s[k]);
     return [o, Object.values(o).map((a) => a.buffer)];
   },
   async run({ id, code, sym, tf, p, end, years, draw }, say) {
