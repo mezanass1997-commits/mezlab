@@ -9,6 +9,9 @@
   const PSTEP = [1, 2, 2.5, 5, 10];
   const TSTEP = [1, 5, 15, 30, 60, 120, 180, 240, 360, 720, 1440, 2880, 7200, 10080, 43200, 129600, 525600];
 
+  // logo MezLab dans le coin du bas, transparent et derrière les bougies : il ne cache jamais le prix
+  const LG = {}, STAR = 'M256 8L328.6 80.6H431.4V183.4L504 256L431.4 328.6V431.4H328.6L256 504L183.4 431.4H80.6V328.6L8 256L80.6 183.4V80.6H183.4z', EM = 'M138 153H194L256 244L318 153H374V359H318V230L256 321L194 230V359H138zM158 118H174V394H158zM338 106H354V374H338z';
+  const mark = (col, px) => { const k = col + px; if (LG[k]) return LG[k]; const v = document.createElement('canvas'), g = v.getContext('2d'); v.width = v.height = px; g.scale(px / 512, px / 512); g.fillStyle = col; g.fill(new Path2D(STAR)); g.globalCompositeOperation = 'destination-out'; g.fill(new Path2D(EM)); return LG[k] = v; };
   class Chart {
     constructor(el, on) {
       this.el = el; this.on = on || {}; this.cv = document.createElement('canvas'); this.cx = this.cv.getContext('2d');
@@ -179,6 +182,7 @@
       for (const o of OZ) this.zones(c, o, a, b, true);
       for (const l of this.layers) l.under?.(c, a, b, txt, main);
       if (this.show.trades) this.tradeBoxes(c, a, b);
+      if (main > 120 && pw > 160) { const z = pw < 420 || main < 260 ? 26 : 34; c.globalAlpha = light ? .3 : .36; c.drawImage(mark(light ? '#17171a' : '#f5f5f3', Math.round(z * this.k)), 12, main - z - 12, z, z); c.globalAlpha = 1; }
       this.body(c, d, a, b, T, main); if (this.v.hl) this.ends(c, d, a, b, txt, main);
       for (const o of OL) { this.plots(c, o, a, b, 0, main); this.shapes(c, o, a, b, main); for (const h of o.h) if (h.pane !== 1) { c.strokeStyle = h.c || txt; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(0, this.Y(h.v)); c.lineTo(pw, this.Y(h.v)); c.stroke(); c.setLineDash([]); } }
       for (const o of OZ) this.zones(c, o, a, b, false);
@@ -192,7 +196,7 @@
       // axes
       c.fillStyle = T.bg; c.fillRect(pw, 0, this.axW, H); c.fillRect(0, H - this.axH, W, this.axH);
       c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, H - this.axH + .5); c.lineTo(W, H - this.axH + .5); c.stroke();
-      c.fillStyle = txt; c.textAlign = 'left'; { let q = -99; for (const p of labs) { const y = this.Y(p); if (y > 8 && y < main - 6 && Math.abs(y - ly) > 16 && Math.abs(y - q) > 15) { c.fillText(this.axf(p), pw + 6, y); q = y; } } }
+      c.fillStyle = txt; c.textAlign = 'left'; { let q = -99; for (const p of labs) { const y = this.Y(p); if (y > 8 && y < main - 6 && Math.abs(y - ly) > 16 && !(this.cd && y > ly && y < ly + 38) && Math.abs(y - q) > 15) { /* cd : live, le temps restant est écrit sous le prix */ c.fillText(this.axf(p), pw + 6, y); q = y; } } }
       c.textAlign = 'center'; for (const [i, s, big] of times) { const x = this.X(i); if (x > 18 && x < pw - 14) { c.font = big ? BOLD : FONT; c.fillText(s, x, H - this.axH / 2); } } c.font = FONT;
       if (sub && this._sub) { const q = this._sub; c.textAlign = 'left'; for (const p of this.ticks(q.lo, q.hi, q.h)) { const y = q.Y(p); if (y > q.y0 + 8 && y < q.y0 + q.h - 8) c.fillText(String(Math.abs(p) >= 1000 ? Math.round(p) : +p.toFixed(4)), pw + 6, y); } }
       for (const q of ex) { c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, q.y0 + .5); c.lineTo(W, q.y0 + .5); c.stroke(); c.fillStyle = txt; c.textAlign = 'left'; q.axis(c, pw, txt); }

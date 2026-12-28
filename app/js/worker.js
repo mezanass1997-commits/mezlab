@@ -39,8 +39,14 @@ const ops = {
     return [r];
   },
   // un indicateur pendant le replay : le code ne reçoit que ce qui existe à la minute T. La bougie en cours des grands timeframes est refaite avec le passé seulement
-  async ind({ code, sym, tf, years, T, warm, all }) {
+  // signaux d'un code sur les bougies live (alertes.js)
+  async sig({ code, sym, tf, bars, T }) {
     if (!engine) { importScripts('../vendor/pinets.min.browser.js'); engine = PineTSLib.PineTS; }
+    const B = { ...bars, step: tf }, up = {}, r = await MB.runPine(engine, code, { sym, tf, get: async (s, k) => s !== sym ? MB.slice(B, 0, 0) : k !== tf && MB.tfMin(k) > MB.tfMin(tf) ? up[k] ??= MB.aggregate('BTCUSD', B, k) : B, warm: B.t[0], from: B.t[0], end: T, to: T, now: T, raw: true }); return [{ strat: r.strat, L: MB.signals(r) }];
+  },
+  async ind({ code, sym, tf, years, T, warm, all, bars }) {
+    if (!engine) { importScripts('../vendor/pinets.min.browser.js'); engine = PineTSLib.PineTS; }
+    if (bars) { const B = { ...bars, step: tf }, up = {}, r = await MB.runPine(engine, code, { sym, tf, get: async (s, k) => s !== sym ? MB.slice(B, 0, 0) : k !== tf && MB.tfMin(k) > MB.tfMin(tf) ? up[k] ??= MB.aggregate('BTCUSD', B, k) : B, warm: B.t[0], from: B.t[0], end: T, to: T, now: T, draw: true }); return [{ d: { ...r.draw, table: null }, n: B.t.length, t: B.t }]; } // prix live : seulement les bougies de la source
     const low = +tf < 5 ? '1' : '5', g = async (s, k) => {
       const y = years, q = await get(s, k, warm - 1440, T, y), n = MB.find(q.t, T); if (!n) return MB.slice(q, 0, 0); if (all) return MB.slice(q, q.t[0], T); const i = n - 1, end = /^\d+$/.test(k) ? q.t[i] + +k : q.t[i + 1] ?? Infinity; if (end <= T) return MB.slice(q, q.t[0], T); if (s === sym && k === tf) return MB.slice(q, q.t[0], q.t[i]);
       const F = await get(s, low, warm - 1440, T, y), a = MB.find(F.t, q.t[i]), z = MB.find(F.t, T), o = { ...MB.slice(q, q.t[0], T) }; if (z <= a) return MB.slice(q, q.t[0], q.t[i]); for (const x of ['h', 'l', 'c', 'v']) if (o[x]) o[x] = Float64Array.from(o[x]);

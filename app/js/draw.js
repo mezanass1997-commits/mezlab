@@ -130,7 +130,7 @@
   }
 
   class Draw {
-    constructor(chart, on) { this.c = chart; this.on = on || {}; this.items = []; this.tool = null; this.sel = null; this.hidden = false; this.magnet = false; this.stay = false; this.locked = false; this.sym = 'US100'; this.old = []; this.next = []; this.tmp = null; this.more = new Set(); this.lasso = null; this.multi = false; this.gm = new Map(); chart.layers.push(this); }
+    constructor(chart, on) { this.c = chart; this.on = on || {}; this.items = []; this.tool = null; this.sel = null; this.hidden = false; this.magnet = false; this.stay = false; this.locked = false; this.sym = 'US100'; this.old = []; this.next = []; this.tmp = null; this.more = new Set(); this.lasso = null; this.multi = false; this.wk = 'wa'; this.wo = 'woff'; /* alerte sur un dessin : wa en replay, wl en live */ this.gm = new Map(); chart.layers.push(this); }
     set(items, sym) { this.items = (items || []).filter((q) => MB.TOOLS[q.k] && q.p?.length); this.sym = sym; this.sel = this.tmp = null; this.more.clear(); this.old = []; this.next = []; this.c.draw(); }
     remember() { this.old.push(JSON.stringify(this.items)); this.next = []; if (this.old.length > 60) this.old.shift(); }
     undo(redo) { const a = redo ? this.next : this.old, b = redo ? this.old : this.next; if (!a.length) return false; b.push(JSON.stringify(this.items)); this.items = JSON.parse(a.pop()); this.sel = null; this.done(); return true; }
@@ -160,7 +160,7 @@
     make(k, p) {
       const it = { id: uid(), k, p, c: MB.TOOLS[k][2], ...this.on.style?.(k) }, c = this.c;
       if (k === 'long' || k === 'short') { const s = k === 'long' ? 1 : -1, y = c.Y(p[0][1]), h = Math.abs(c.P(y + c.ph * .08) - p[0][1]), t1 = c.timeAt(Math.round(c.indexOf(p[0][0]) + Math.max(8, c.pw / c.bw * .16))); it.p = [p[0], [t1, p[0][1] - s * h], [t1, p[0][1] + 2 * s * h]]; }
-      if (k === 'liq') { const i = Math.max(0, Math.min(c.d.t.length - 1, Math.round(c.indexOf(p[0][0])))); it.tx = p[0][1] >= (c.d.h[i] + c.d.l[i]) / 2 ? 'BSL' : 'SSL'; }
+      if (k === 'al' && this.wk === 'wl') it.live = 1; if (k === 'liq') { const i = Math.max(0, Math.min(c.d.t.length - 1, Math.round(c.indexOf(p[0][0])))); it.tx = p[0][1] >= (c.d.h[i] + c.d.l[i]) / 2 ? 'BSL' : 'SSL'; }
       return it;
     }
     // ---- gestes (true = le chart ne bouge pas)
@@ -220,7 +220,7 @@
       return null;
     }
     // ---- dessin
-    shown(it) { return !it.hide && !(it.hid && it.hid.includes(MB.tfKey(this.c.tf))); }
+    shown(it) { return !it.hide && !(it.k === 'al' && !!it.live !== (this.wk === 'wl')) && !(it.hid && it.hid.includes(MB.tfKey(this.c.tf))); }
     geo(it, txt) {
       const ch = this.c, D = this, W = ch.pw, H = ch.mainH || ch.H, P = it.p.map((p) => this.xy(p)), q = { l: [], f: [], t: [] }, w0 = st(it, 'w') ?? 1.5, d0 = st(it, 'd') ?? 0, al = (st(it, 'al') ?? 14) / 100, cx = ch.cx, fs = st(it, 'fs') || 12;
       const s = { it, P, ch, W, H, txt, sel: it.id === D.sel, lv: MB.drawLv(it),
@@ -246,7 +246,7 @@
       if (this.hidden && !this.tmp) return; if (!this.hidden) for (const it of this.items) this.one(c, it, txt, false);
       if (this.tmp) { this.one(c, this.tmp.it, txt, true); this.one(c, this.tmp.it, txt, false); if (this.tmp.n < 0 || this.tmp.n > 2) for (const p of this.tmp.it.p) this.dot(c, ...this.xy(p)); }
       if (!this.hidden) for (const s of this.sels) if (this.shown(s)) for (const [x, y] of this.handles(s)) this.dot(c, x, y, s.lock || this.locked); if (this.lasso) { const [x, y, u, v] = this.lasso; c.fillStyle = 'rgba(76,141,255,.12)'; c.strokeStyle = '#4c8dff'; c.lineWidth = 1; c.fillRect(x, y, u - x, v - y); c.strokeRect(x, y, u - x, v - y); }
-      if (this.bells) for (const s of this.items) if (s.wa && this.shown(s)) { const p = this.xy(s.p[0]); c.font = '12px "Red Hat Text", system-ui, sans-serif'; c.globalAlpha = s.woff ? .35 : 1; c.textAlign = 'left'; c.fillText('🔔', Math.max(4, p[0] + 6), p[1] - 13); c.globalAlpha = 1; }
+      if (this.bells) for (const s of this.items) if (s[this.wk] && this.shown(s)) { const p = this.xy(s.p[0]); c.font = '12px "Red Hat Text", system-ui, sans-serif'; c.globalAlpha = s[this.wo] ? .35 : 1; c.textAlign = 'left'; c.fillText('🔔', Math.max(4, p[0] + 6), p[1] - 13); c.globalAlpha = 1; }
     }
     // prix d'une ligne à la bougie i, pour les alertes : [bas, haut], ou null si la ligne n'existe pas à cet endroit
     levelAt(it, i) { const c = this.c, p = it.p, k = it.k; if (['hline', 'hray', 'al', 'liq'].includes(k)) return k === 'hray' && i < c.indexOf(p[0][0]) ? null : [p[0][1], p[0][1]]; const a = c.indexOf(p[0][0]), b = p[1] ? c.indexOf(p[1][0]) : a; if (['rect', 'fvg', 'ob'].includes(k)) return i < Math.min(a, b) || (i > Math.max(a, b) && !(it.xr ?? MB.TOOLS[k][4].xr) && k === 'rect') ? null : [Math.min(p[0][1], p[1][1]), Math.max(p[0][1], p[1][1])]; if (!['trend', 'ray', 'ext', 'info', 'arrow', 'angle'].includes(k) || a === b) return null; const l = k === 'ext' || it.xl, r = k === 'ext' || k === 'ray' || it.xr, lo = Math.min(a, b), hi = Math.max(a, b), fw = b > a; if ((i < lo && !(fw ? l : r)) || (i > hi && !(fw ? r : l))) return null; const y = p[0][1] + (p[1][1] - p[0][1]) * (i - a) / (b - a); return [y, y]; }

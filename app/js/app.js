@@ -34,7 +34,7 @@
   const info = (s) => INDEX.m[s], range = (sym, tf) => { const m = info(sym); return { sym, tf, years: m.years, from: m.from, to: m.to + 1 }; };
   const loadBars = (keep) => loadedP = load0(keep);
   async function load0(keep) {
-    const n = ++loading, m = info(S.sym), dc = MB.MARKETS[S.sym].dec; part = false; const small = tfMin(S.tf) < 5, W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
+    const n = ++loading, m = info(S.sym), dc = MB.MARKETS[S.sym].dec; part = false; if (App.live?.on && !App.replay?.on) return live0(n, keep); const small = tfMin(S.tf) < 5, W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
     else if (!keep) { barsFrom = small ? Math.max(m.from, to - (S.tf === '1' ? 120 : 365) * 1440) : m.from; bars = null; chart.d = null; chart.msg = 'Chargement des bougies…'; chart.draw(); }
     try {
       const ask = { op: 'bars', sym: S.sym, tf: S.tf, years: m.years, from: barsFrom, to };
@@ -44,10 +44,14 @@
       const d = await rpc(0, ask); if (n !== loading) return; keep ||= part; part = false; bars = d; if (App.replay?.on) { chart.dec = MB.MARKETS[S.sym].dec; await App.replay.rebase(d); return; } chart.set(d, tfMin(S.tf), MB.MARKETS[S.sym].dec, keep); legend(d.t.length - 1, d); overlay(); App.barsReady?.();
     } catch (e) { if (n === loading) { part = false; if (chart.d) { toast('Toute l’histoire du marché n’est pas arrivée. Vérifie ta connexion et recharge la page.', 8000); return; } chart.msg = 'Impossible de charger les bougies. Vérifie ta connexion.'; chart.draw(); toast(e.message); } }
   }
-  function older() { const m = info(S.sym); if (!bars || tfMin(S.tf) >= 5 || barsFrom <= m.from || older.busy) return; older.busy = true; barsFrom = Math.max(m.from, barsFrom - (S.tf === '1' ? 180 : 365) * 1440); loadBars(true).finally(() => { older.busy = false; }); }
+  async function live0(n, keep) { // prix live : les bougies de la source (live.js), pas nos fichiers
+    if (!keep) { bars = null; chart.d = null; chart.msg = 'Connexion au prix live…'; chart.draw(); $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}</span>`; } let f = null, m = ''; try { f = await App.live.open(S.sym, S.tf); } catch (e) { m = e.message; } if (n !== loading) return;
+    if (!f) { bars = null; chart.d = null; chart.msg = m || 'Pas de prix live.'; chart.draw(); App.barsReady?.(); App.splashOff?.(); return; } bars = f.D; chart.set(bars, tfMin(S.tf), f.dec, keep); legend(bars.t.length - 1, bars); overlay(); App.barsReady?.(); App.splashOff?.();
+  }
+  function older() { if (App.live?.on) { App.live.older(); return; } const m = info(S.sym); if (!bars || tfMin(S.tf) >= 5 || barsFrom <= m.from || older.busy) return; older.busy = true; barsFrom = Math.max(m.from, barsFrom - (S.tf === '1' ? 180 : 365) * 1440); loadBars(true).finally(() => { older.busy = false; }); }
   function legend(i, d) {
     if (!d || !d.t.length) return; const f = (x) => chart.fmt(x), up = d.c[i] >= d.o[i];
-    $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}</span>` + (S.cv?.oh === false ? '' : `<span>O <b>${f(d.o[i])}</b></span><span>H <b>${f(d.h[i])}</b></span><span>L <b>${f(d.l[i])}</b></span><span>C <b>${f(d.c[i])}</b></span><span>${sg((d.c[i] / d.o[i] - 1) * 100, 2, ' %')}</span>`);
+    $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}${App.live?.on && MB.LIVE[S.sym] ? ` <em class="pc lvt">${MB.LIVE[S.sym].tv}</em>` : ''}</span>` + (S.cv?.oh === false ? '' : `<span>O <b>${f(d.o[i])}</b></span><span>H <b>${f(d.h[i])}</b></span><span>L <b>${f(d.l[i])}</b></span><span>C <b>${f(d.c[i])}</b></span><span>${sg((d.c[i] / d.o[i] - 1) * 100, 2, ' %')}</span>`);
   }
   function legendTrade(t, u0) {
     $('tinfo').hidden = !t;
@@ -92,7 +96,7 @@
 
   function setSym(sym, tf) {
         const ch = sym !== S.sym || tf !== S.tf; S.sym = sym; S.tf = tf; saveSet(); heads();
-    if (ch) { legendTrade(null); if (R && (R.sym !== sym || R.tf !== tf)) { chart.setTrades(R.sym === sym && R.sim ? R.sim.trades : []); chart.setOverlay(null); $('ptable').hidden = true; } loadBars(); chip(); }
+    if (ch) { legendTrade(null); if (R && (R.sym !== sym || R.tf !== tf)) { chart.setTrades(R.sym === sym && R.sim && !App.live?.on ? R.sim.trades : []); chart.setOverlay(null); $('ptable').hidden = true; } loadBars(); chip(); }
   }
   function heads() {
     $('symName').textContent = S.sym; $('tfName').textContent = TFN[S.tf]; $('pSym').textContent = S.sym; $('pTf').textContent = TFN[S.tf];
@@ -158,7 +162,7 @@
 
   // ---- lancement
   async function run(o = {}) {
-    if (running || !INDEX) return; if (App.replay?.on) App.replay.stop(); if (!draft.src.trim()) { page('pine'); showErr('Colle d’abord ton code Pine.'); return; }
+    if (running || !INDEX) return; if (App.replay?.on) App.replay.stop(); App.live?.stop(true); if (!draft.src.trim()) { page('pine'); showErr('Colle d’abord ton code Pine.'); return; }
     if (/\/\/@version=[1-4]\b/.test(draft.src)) { page('pine'); showErr(explain('Unsupported Pine Script version ' + /=(\d)/.exec(draft.src)[1])); return; }
     showErr(); closePop(); setSym(draft.sym, draft.tf); if (!o.stay) page('chart'); keep();
     const { sym, tf } = draft, src = MB.setParams(draft.src, draft.vals || {}), m = info(sym), to = m.to + 1, strat = isStrat(src), from = draft.per === '0' ? m.from : Math.max(m.from, to - Math.round(+draft.per * 30.44) * 1440);
@@ -214,8 +218,8 @@
   }
   function overlay() {
     App.panel?.('s'); if (R?.kind === 'replay') { chart.show = { lines: S.show.lines, zones: S.show.zones, trades: true }; chart.tz = S.tz; $('ptable').hidden = true; chart.setOverlay(null); App.ind?.apply(); return; }
-    const r = R || overlay.r, on = r && r.sym === S.sym && r.tf === S.tf; chart.show = { lines: S.show.lines, zones: S.show.zones, trades: S.show.trades }; chart.tz = S.tz;
-    if (on) chart.setOverlay(S.show.trades && r.ov2 || r.ov); if (R && R.sym === S.sym && chart.trades !== R.sim?.trades) chart.setTrades(R.sim?.trades || []); App.ind?.apply(); chart.draw();
+    const r = R || overlay.r, on = !App.live?.on && r && r.sym === S.sym && r.tf === S.tf; chart.show = { lines: S.show.lines, zones: S.show.zones, trades: S.show.trades }; chart.tz = S.tz;
+    if (on) chart.setOverlay(S.show.trades && r.ov2 || r.ov); if (R && !App.live?.on && R.sym === S.sym && chart.trades !== R.sim?.trades) chart.setTrades(R.sim?.trades || []); App.ind?.apply(); chart.draw();
     const T = on && S.show.table && r.ov.table?.[0], el = $('ptable'); el.hidden = !T; if (!T) return;
     el.textContent = ''; const tb = document.createElement('table'), rows = Math.max(...T.cells.map((c) => c.length)); el.style.background = T.bg || '#1c1f2e';
     // le moteur range les cellules par ligne
@@ -233,7 +237,7 @@
     $('chip').innerHTML = `<i class="i ind"></i><span>${esc(R.name)} <b class="${cl(st.net)}">${U(st.net)}</b> <em>${nb(st.wr, 1)} %, ${st.n} trades</em></span>`; peek();
   }
   const peek = () => { if (phone()) { place(); $('peek').innerHTML = `<s></s><span class="chip">${$('chip').innerHTML}</span>`; } };
-  const page = (p) => { app.dataset.page = p; closePop(); if (p === 'home') App.showHome?.(); if (p === 'admin') App.showAdmin?.(); if (p === 'strat') App.showStrat?.(); if (p === 'sess') App.showSessions?.(); if (p === 'check') App.showChecks?.(); if (p === 'journal') App.showJournal?.(); if (p === 'ana') App.showAna?.(); if (p === 'annee') App.showYear?.(); if (p === 'labo') App.showLab?.(); if (p === 'pine') fillPine(); else if (!R || p === 'chart') chip(); App.navs?.(); App.turn?.(); };
+  const page = (p) => { app.dataset.page = p; closePop(); if (p === 'home') App.showHome?.(); if (p === 'admin') App.showAdmin?.(); if (p === 'strat') App.showStrat?.(); if (p === 'sess') App.showSessions?.(); if (p === 'check') App.showChecks?.(); if (p === 'journal') App.showJournal?.(); if (p === 'ana') App.showAna?.(); if (p === 'annee') App.showYear?.(); if (p === 'labo') App.showLab?.(); if (p === 'pine') fillPine(); else if (!R || p === 'chart') chip(); if (p === 'chart') App.panel?.('s'); App.navs?.(); App.turn?.(); };
   // résultats : sheet = 0 fermé (une ligne sur le téléphone), 1 moitié, 2 tout l'écran
   let sheet = 0; const resOn = () => phone() ? sheet > 0 && !!R : !$('res').hidden;
   const place = () => { const el = $('res'), ph = phone(), w = wide(); app.dataset.side = ph ? '' : w ? 'bottom' : 'right'; el.classList.toggle('nw', !w); if (ph) { el.hidden = !R?.sim && !App.replay?.on; app.dataset.sheet = el.hidden ? '' : sheet; el.style.height = ''; } else { app.dataset.sheet = ''; el.style.height = ''; } $('resW').innerHTML = `<i class="i ${w ? 'sdr' : 'sdb'}"></i>`; $('resW').title = w ? 'Mettre à droite du chart' : 'Mettre en bas du chart'; $('resW').setAttribute('aria-label', $('resW').title); };
@@ -337,7 +341,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
 <div class="f"><label for="mEx">Sortie demandée par le code</label><select id="mEx" data-m="ex"><option value="">Non</option>${ev.filter(([, e]) => e.side === 0).map(([k, e]) => `<option value="${esc(k)}"${k === c.ex ? ' selected' : ''}>${esc(e.label)}</option>`).join('')}</select></div>
 <div class="f"><label for="mFl">Fermer au signal inverse</label><select id="mFl" data-m="flip"><option value="">Non</option><option value="1"${c.flip ? ' selected' : ''}>Oui</option></select></div></div><button type="button" class="b line" data-auto style="margin-top:12px">Remettre le choix automatique</button>`;
   }
-  const gotoTrade = (i) => { const t = R?.sim?.trades[i]; if (!t) return; if (app.dataset.page !== 'chart') page('chart'); if (phone() && sheet === 2) { sheet = 1; place(); } if (R.kind === 'replay') { if (t.sym && t.sym !== S.sym) { setSym(t.sym, S.tf); App.loaded().then(() => setTimeout(() => { const j = chart.trades.find((q) => q.nk === t.nk); if (j) { chart.sel = j; chart.goTo(j.t0, j.t1); legendTrade(j); } }, 60)); return; } sel = i; chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); return; } sel = i; if (S.sym !== R.sym || S.tf !== R.tf) setSym(R.sym, R.tf); const f = () => { if (!bars) return setTimeout(f, 120); if (t.t0 < bars.t[0] && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t.t0 - 20000); return loadBars(true).then(f); } chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); }; f(); };
+  const gotoTrade = (i) => { const t = R?.sim?.trades[i]; if (!t) return; if (R.kind !== 'replay') App.live?.stop(true); if (app.dataset.page !== 'chart') page('chart'); if (phone() && sheet === 2) { sheet = 1; place(); } if (R.kind === 'replay') { if (t.sym && t.sym !== S.sym) { setSym(t.sym, S.tf); App.loaded().then(() => setTimeout(() => { const j = chart.trades.find((q) => q.nk === t.nk); if (j) { chart.sel = j; chart.goTo(j.t0, j.t1); legendTrade(j); } }, 60)); return; } sel = i; chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); return; } sel = i; if (S.sym !== R.sym || S.tf !== R.tf) setSym(R.sym, R.tf); const f = () => { if (!bars) return setTimeout(f, 120); if (t.t0 < bars.t[0] && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t.t0 - 20000); return loadBars(true).then(f); } chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); }; f(); };
 
   // ---- actions
   document.addEventListener('click', (e) => {
@@ -412,7 +416,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     if (app.dataset.page === 'pine') fillPine();
   });
   Object.defineProperties(App, Object.getOwnPropertyDescriptors({ lastOf, costFor, calc, applyTheme, S, $, app, esc, nb, sg, toNum, MOIS, TFN, tfMin, phone, saveSet, toast, rpc, chart, POPS, openPop, closePop, rePop, setSym, page, info, day, iso, dur, cl, theme, legend, legendTrade, heads, chip, render, openRes, overlay, loadBars, run, loaded: async () => { for (;;) { const p = loadedP; await p; if (p === loadedP) return; } }, openCode, fillPine, showErr, isStrat, bare, gotoTrade, U, drawEq, verdict, follow, keep, setDraft, spread, swapOf, resOn, narrow, place, peek, explain, auto, CAP, NW, halt: () => { for (const w of pool) w?.postMessage({ op: 'stop', upto: rid }); }, 
-    get bars() { return bars; }, get part() { return part; }, get R() { return R; }, set R(v) { R = v; }, get tab() { return tab; }, set tab(v) { tab = v; }, get draft() { return draft; }, set draft(v) { draft = v; saveDraft(); }, get INDEX() { return INDEX; }, set sel(v) { sel = v; }, get running() { return running; },
+    get bars() { return bars; }, set bars(v) { bars = v; }, get part() { return part; }, get R() { return R; }, set R(v) { R = v; }, get tab() { return tab; }, set tab(v) { tab = v; }, get draft() { return draft; }, set draft(v) { draft = v; saveDraft(); }, get INDEX() { return INDEX; }, set sel(v) { sel = v; }, get running() { return running; },
     needBars: async (t) => { if (bars && t < bars.t[0] + 40 * tfMin(S.tf) && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t - 60 * 1440); await loadBars(true); } } }));
   Store.init();
   self.__mb = { S, get R() { return R; }, get draft() { return draft; }, chart, run, setDraft, fillPine, page };

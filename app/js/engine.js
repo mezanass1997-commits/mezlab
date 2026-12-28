@@ -80,7 +80,7 @@
   MB.mergeParts = (L) => { const by = new Map(); for (const t of L) { const k = [t.entry_bar_index, t.entry_id, Math.sign(t.size), t.entry_price].join('|'), q = by.get(k); if (q) q.push(t); else by.set(k, [t]); } return [...by.values()].map((P) => { if (P.length === 1) return P[0]; const s = P.reduce((a, t) => a + Math.abs(t.size), 0), end = P.reduce((a, t) => (t.exit_bar_index ?? Infinity) >= (a.exit_bar_index ?? Infinity) ? t : a), open = P.some((t) => t.exit_price == null); return { ...end, size: Math.sign(end.size) * s, exit_price: open ? null : P.reduce((a, t) => a + t.exit_price * Math.abs(t.size), 0) / s, exit_time: open ? null : end.exit_time, exit_bar_index: open ? undefined : end.exit_bar_index, exit_id: P.every((t) => t.exit_id === end.exit_id) ? end.exit_id : 'partiel', parts: P }; }); };
 
   // Fait tourner le code sur [warm, to] et garde ce qui se passe dans [from, end[
-  MB.runPine = async (PineTS, code, { sym, tf, get, warm, from, end, to, now, step, draw, inputs }) => {
+  MB.runPine = async (PineTS, code, { sym, tf, get, warm, from, end, to, now, step, draw, inputs, raw }) => {
     const errs = [];
     patch(PineTS, { now: now * 6e4, step });
     Orders.log = [];
@@ -174,6 +174,7 @@
       out.sig.lo = idx.map((i) => { let m = Infinity; for (let k = Math.max(0, i - 9); k <= i; k++) m = Math.min(m, B[k].low); return m; });
       out.sig.hi = idx.map((i) => { let m = -Infinity; for (let k = Math.max(0, i - 9); k <= i; k++) m = Math.max(m, B[k].high); return m; });
     }
+    if (raw) out.al = (ctx.alerts || []).filter((a) => a.bar_index >= i0 && a.bar_index < i1).map((a) => { const b = B[a.bar_index], F = { ticker: sym, interval: tf, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, time: new Date(b.openTime).toISOString(), exchange: '' }; return [T[a.bar_index], a.type === 'alertcondition' ? a.title || 'Alerte' : null, String(a.message ?? '').replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => F[k] ?? m)]; }); // messages alert() et alertcondition(), avec {{close}} et les autres remplis
     if (draw) out.draw = drawings(ctx, T, i0, n);
     return out;
   };

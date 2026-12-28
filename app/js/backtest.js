@@ -64,6 +64,13 @@
     }
     return best;
   };
+  // ce qui peut donner une alerte live : [{ k, n: nom, c: combien, at: [{ t, d, s, e, sl, tp }] }], le choix conseillé d'abord. r = runPine avec raw
+  MB.signals = (r) => {
+    const L = [], S = r.sig, put = (k, n, at) => { if (at.length) L.push({ k, n, c: at.length, at: at.sort((a, b) => a.t - b.t).slice(-60) }); }, val = (nm, i) => { const v = nm ? S.price[nm]?.[i] : NaN; return Number.isFinite(v) ? v : undefined; };
+    if (r.strat) { const A = r.trades.map((t) => ({ t: t.t0, d: t.d, e: t.e, sl: t.sl, tp: t.tp })), Z = r.trades.filter((t) => t.t1 != null).map((t) => ({ t: t.t1, d: 0, e: t.x, s: 'Sortie' + (t.how ? ` (${t.how})` : '') })); put('io', 'Entrées et sorties', [...A, ...Z]); put('in', 'Entrées seulement', A); }
+    put('m', 'Tous les messages alert()', (r.al || []).filter((a) => a[1] == null).map(([t, , s]) => ({ t, d: 0, s: s || 'Alerte' }))); const c = r.strat ? null : MB.autoMap(S); if (c) put('bs', 'Achats et ventes', events(S, c.buy, c.sell).map(({ i, d }) => ({ t: S.t[i], d, e: val(c.en, i) ?? S.c[i], sl: c.sl === 'code' ? val(c.slVar, i) : undefined, tp: c.tp === 'code' ? val(c.tpVar, i) : undefined })));
+    const by = new Map(); for (const [t, n, s] of r.al || []) if (n != null) by.set(n, [...(by.get(n) || []), { t, d: 0, s: s || n }]); for (const [n, at] of by) put('c:' + n, n, at); for (const [k, e] of Object.entries(S.ev)) if (e.kind === 'dessin') put(k, 'Dessin « ' + e.label + ' »', e.i.map((i) => ({ t: S.t[i], d: 0, s: e.label, e: S.c[i] }))); return L;
+  };
   const risk0 = (e, sl) => Math.abs(e - sl);
   // spread à chaque bougie : 'real' = celui d'Exness à cette minute, sinon une valeur fixe
   const spreadOf = (cost, base) => { const S = cost.spread === 'real' ? base?.s : null, f = cost.spread === 'real' ? cost.def || 0 : cost.spread || 0; return S ? (k) => S[Math.max(0, Math.min(S.length - 1, k))] : () => f; };

@@ -2,6 +2,8 @@
 (function (g) {
   'use strict';
   const MB = g.MB, ny = (t) => t + MB.nyOffset(t);
+  // le vrai marché est-il ouvert à cette minute ? Fermé du vendredi 17:00 au dimanche soir, et de 17:00 à 18:00 pour l'or et les indices (New York). Le Bitcoin ne ferme pas
+  MB.openAt = (sym, t) => { const h = MB.MARKETS[sym].day; if (h == null) return true; const L = ny(t), d = new Date(L * 6e4).getUTCDay(), m = ((L % 1440) + 1440) % 1440; return !(d === 6 || (d === 5 && m >= 1020) || (d === 0 && m < h * 60) || (h === 18 && m >= 1020 && m < 1080)); };
   // ---- news. Dates : Réserve fédérale (FOMC) et BLS (NFP, CPI), vérifiées avec le mouvement réel des bougies de 1 minute
   const D = (o) => Object.entries(o).flatMap(([y, s]) => s.split(' ').map((x) => Date.UTC(+y, +x.slice(0, 2) - 1, +x.slice(2)) / 864e5));
   const L = MB.NEWS = {
