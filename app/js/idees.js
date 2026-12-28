@@ -39,7 +39,7 @@
     tot: ['@tot = strategy.closedtrades + strategy.opentrades', 'var int @t0 = 0', 'if @dj != @dj[1]', '    @t0 := nz(@tot[1])'], los: ['@los = strategy.losstrades', 'var int @l0 = 0', 'if @dj != @dj[1]', '    @l0 := nz(@los[1])'],
     ...Object.fromEntries([50, 100, 200, 400].map((n) => ['e' + n, [`@e${n} = ta.ema(close, ${n})`]]))
   };
-  const NEED = { vol: ['atr'], big: ['atr'], far: ['atr'], box: ['atr'], hier: ['dj'], tot: ['dj'], los: ['dj'] };
+  const NEED = { vol: ['atr'], big: ['atr'], far: ['atr'], box: ['atr'], hier: ['dj'], tot: ['dj'], los: ['dj'] }; MB.IDEA_DEF = DEF; MB.IDEA_NEED = NEED; // forge.js s'en sert aussi
 
   // ---- la liste des idées. f(i, d, h, j, n, p) : garder ce trade ? i = bougie du signal, d = sens, h et j = heure et jour de l'entrée à New York, n et p = trades et pertes déjà pris dans la journée. o : { strat, tfMin }
   const quant = (a, q) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(b.length * q))] : NaN; };

@@ -16,3 +16,4 @@ tests/navigateur/pc_*/
 app/data/*_5r.json
 app/data/*_1r.json
 app/data/jours.json
+app/data/forge.json

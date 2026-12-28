@@ -26,6 +26,8 @@ jobs:
         run: bash tools/prendre.sh
       - name: Préparer les petits fichiers des derniers mois
         run: node tools/recent.cjs app/data
+      - name: Préparer les trades des règles retenues
+        run: node tools/forge.cjs app/data
       - run: node tests/run.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

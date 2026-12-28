@@ -1,5 +1,5 @@
 // Worker : charge les données, fait tourner le code Pine par morceaux, simule les trades.
-importScripts('data.js', 'market.js', 'fasttime.js', 'engine.js', 'backtest.js', 'analysis.js', 'report.js', 'firms.js', 'optim.js', 'idees.js');
+importScripts('data.js', 'market.js', 'fasttime.js', 'engine.js', 'backtest.js', 'analysis.js', 'report.js', 'firms.js', 'optim.js', 'idees.js', 'forge.js');
 const files = {}, series = {}, SIG = {}, has = new Set(), miss = new Set(), fine = async (m) => MB.slice(await get(m.sym, +m.tf < 5 ? '1' : '5', m.from, m.to, m.years), m.from, m.to), base = new URL('../data/', self.location.href).href;
 let engine = null, stopId = 0;
 const load = (name) => files[name] ??= (async () => {
@@ -21,7 +21,7 @@ async function recent(sym, tf, years) {
   const low = +tf < 5, k = `${sym}_${low ? 1 : 5}r.json`; if (has.has(low ? `${sym}_1_${years[years.length - 1]}.json` : sym + '_5.json') || miss.has(k)) return null;
   let s; try { s = await load(k); } catch { miss.add(k); return null; } const q = MB.aggregate(sym, s, tf); return q === s ? s : MB.slice(q, q.t[1], null); // la première grande bougie est coupée : on l'enlève
 }
-let jours = null;
+let jours = null, regles = null;
 const ops = {
   // une bougie par jour pour tous les marchés. Si jours.json manque, on prend les derniers mois de chaque marché
   async days({ M }) { jours ??= (async () => { const o = {}; try { const r = await fetch(base + 'jours.json'); if (!r.ok) throw 0; const j = await r.json(); for (const s in j.m) o[s] = await MB.decode(j.m[s]); } catch { for (const s in M) { const d = await recent(s, 'D', M[s].years).catch(() => null) || await get(s, 'D', M[s].from, M[s].to, M[s].years).catch(() => null); if (d) o[s] = d; } } if (!Object.keys(o).length) throw new Error('journées introuvables'); return o; })(); try { return [await jours]; } catch (e) { jours = null; throw e; } },
@@ -65,6 +65,8 @@ const ops = {
   async score(m) { const base = await fine(m), r = m.list ? MB.fromStrategy(MB.listSet(m.list, base, m.cfg), m.cost, base, m.cfg.tfMin) : MB.simulate(base, m.S, m.cfg, m.cost); return [{ ...MB.segL(r.trades, m.L), sp: r.sp }]; },
   // chercheur : idées de filtres sur les trades d'une stratégie
   async solve(m, say) { const a = m.from - MB.WARM[m.tf] * 1440, B = MB.slice(await get(m.sym, m.tf, a, m.to, m.years), a, m.to); return [await MB.solve(m, await fine(m), B, m.opt, (p) => say({ part: p }), () => stopId >= m.id)]; },
+  // les règles retenues (forge.js) et tous leurs trades : le fichier du jour, ou le calcul s'il manque
+  async proven({ syms }, say) { regles ??= (async () => { try { const r = await fetch(base + 'forge.json'); if (!r.ok) throw 0; const o = await r.json(); if (o.R.length !== MB.FORGE_OK.length) throw 0; return o; } catch { return MB.forgeData((s) => load(s + '_5.json'), syms, (p) => say({ part: p })); } })(); try { return [await regles]; } catch (e) { regles = null; throw e; } },
   // la liste des idées possibles pour ces trades, à choisir à la main
   async ideas(m) { const a = m.from - MB.WARM[m.tf] * 1440, F = MB.ideaBars(MB.slice(await get(m.sym, m.tf, a, m.to, m.years), a, m.to)); return [MB.ideas(F, MB.ideaAt(m.trades, F.B, F, m.tfMin), { strat: m.strat, tfMin: m.tfMin }).map(({ f, ...o }) => { void f; return o; })]; },
   async prop({ items, opt }, say) { let K = []; for (const m of items) K = K.concat(MB.marks(await fine(m), MB.addSwap(m.trades, m.sym, m.swap), m.cost)); K.sort((a, b) => a.t0 - b.t0); if (K.length < 20) return [{ n: K.length, rows: [] }]; return [{ n: K.length, from: K[0].t0, to: K[K.length - 1].t1, wk: K.filter((t) => t.wk != null).length, rows: MB.rankPlans(K, opt, (p) => say({ part: p })) }]; }

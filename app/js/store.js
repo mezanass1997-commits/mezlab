@@ -64,6 +64,8 @@
   };
   S.detach = () => { for (const f of subs) try { f?.(); } catch { /* déjà coupé */ } subs = []; db = null; S.online = S.synced = false; };
   S.pending = () => COLS.reduce((a, k) => a + Object.values(S.c[k]).filter((v) => !v._s).length, 0) + Object.keys(gone).length;
+  // petites choses gardées sur cet appareil seulement, jamais envoyées (dernier dessin des codes)
+  S.tmp = { get: (k) => tx('readonly', (s) => s.get('tmp/' + k)).catch(() => null), put: (k, v) => put('tmp/' + k, v), del: (k) => del('tmp/' + k), keys: async (p) => (await tx('readonly', (s) => s.getAllKeys()).catch(() => []) || []).filter((k) => String(k).startsWith('tmp/' + p)).map((k) => k.slice(4)) };
   // quitter le compte : rien ne reste sur cet appareil
   S.leave = async () => { S.detach(); for (const k of await tx('readonly', (s) => s.getAllKeys()).catch(() => []) || []) await del(k); for (const k in gone) delete gone[k]; for (const k of COLS) S.c[k] = {}; for (const k of COLS) tell(k, '*'); };
 })(self);
