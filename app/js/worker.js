@@ -38,21 +38,18 @@ const ops = {
     const r = await MB.runPine(engine, code, { sym, tf, get: g, warm: p.warm, from: p.from, end: p.end, to: p.to, now: end, draw, step: (i) => { if (stopId >= id) throw new Error('arrêté'); if (performance.now() - t0 > 150) { t0 = performance.now(); say({ part: i / total }); return new Promise((ok) => setTimeout(ok)); } } });
     return [r];
   },
-  // un indicateur pendant le replay : le code ne reçoit que ce qui existe à la minute T. La bougie en cours des grands timeframes est refaite avec le passé seulement
   // signaux d'un code sur les bougies live (alertes.js)
-  async sig({ code, sym, tf, bars, T }) {
+  async sig(m) { const [r, need] = await onLive(m, { raw: true }); return [{ strat: r.strat, L: MB.signals(r), need }]; },
+  // un indicateur pendant le replay : le code ne reçoit que ce qui existe à la minute T. La bougie en cours des grands timeframes est refaite avec le passé seulement
+  async ind({ code, sym, tf, years, T, warm, all, bars, more, day }) {
     if (!engine) { importScripts('../vendor/pinets.min.browser.js'); engine = PineTSLib.PineTS; }
-    const B = { ...bars, step: tf }, up = {}, r = await MB.runPine(engine, code, { sym, tf, get: async (s, k) => s !== sym ? MB.slice(B, 0, 0) : k !== tf && MB.tfMin(k) > MB.tfMin(tf) ? up[k] ??= MB.aggregate('BTCUSD', B, k) : B, warm: B.t[0], from: B.t[0], end: T, to: T, now: T, raw: true }); return [{ strat: r.strat, L: MB.signals(r) }];
-  },
-  async ind({ code, sym, tf, years, T, warm, all, bars }) {
-    if (!engine) { importScripts('../vendor/pinets.min.browser.js'); engine = PineTSLib.PineTS; }
-    if (bars) { const B = { ...bars, step: tf }, up = {}, r = await MB.runPine(engine, code, { sym, tf, get: async (s, k) => s !== sym ? MB.slice(B, 0, 0) : k !== tf && MB.tfMin(k) > MB.tfMin(tf) ? up[k] ??= MB.aggregate('BTCUSD', B, k) : B, warm: B.t[0], from: B.t[0], end: T, to: T, now: T, draw: true }); return [{ d: { ...r.draw, table: null }, n: B.t.length, t: B.t }]; } // prix live : seulement les bougies de la source
+    if (bars) { const [r, need] = await onLive({ code, sym, tf, T, bars, more, day }, { draw: true }); return [{ d: r.draw, n: bars.t.length, t: bars.t, need }]; } // prix live : seulement les bougies de la source
     const low = +tf < 5 ? '1' : '5', g = async (s, k) => {
       const y = years, q = await get(s, k, warm - 1440, T, y), n = MB.find(q.t, T); if (!n) return MB.slice(q, 0, 0); if (all) return MB.slice(q, q.t[0], T); const i = n - 1, end = /^\d+$/.test(k) ? q.t[i] + +k : q.t[i + 1] ?? Infinity; if (end <= T) return MB.slice(q, q.t[0], T); if (s === sym && k === tf) return MB.slice(q, q.t[0], q.t[i]);
       const F = await get(s, low, warm - 1440, T, y), a = MB.find(F.t, q.t[i]), z = MB.find(F.t, T), o = { ...MB.slice(q, q.t[0], T) }; if (z <= a) return MB.slice(q, q.t[0], q.t[i]); for (const x of ['h', 'l', 'c', 'v']) if (o[x]) o[x] = Float64Array.from(o[x]);
       let h = -Infinity, l = Infinity, v = 0; for (let j = a; j < z; j++) { h = Math.max(h, F.h[j]); l = Math.min(l, F.l[j]); v += F.v?.[j] || 0; } const e = o.t.length - 1; o.h[e] = h; o.l[e] = l; o.c[e] = F.c[z - 1]; if (o.v) o.v[e] = v; return o;
     };
-    const B = MB.slice(await g(sym, tf), warm, T), r = await MB.runPine(engine, code, { sym, tf, get: g, warm, from: B.t[0], end: T, to: T, now: T, draw: true }); return [{ d: all ? { ...r.draw, table: null } : MB.zonesOnly(r.draw, r.sig, B), n: B.t.length, t: Float64Array.from(B.t) }]; // all : hors replay, tout le dessin du code
+    const B = MB.slice(await g(sym, tf), warm, T), r = await MB.runPine(engine, code, { sym, tf, get: g, warm, from: B.t[0], end: T, to: T, now: T, draw: true }); return [{ d: all ? r.draw : MB.zonesOnly(r.draw, r.sig, B), n: B.t.length, t: Float64Array.from(B.t) }]; // all : hors replay, tout le dessin du code
   },
   // jusqu'où chaque trade est allé (bougies de 5 minutes)
   async runup({ sym, years, list }) { const a = Math.min(...list.map((t) => t.t0)) - 60, b = Math.max(...list.map((t) => t.t1)) + 7200, B = MB.slice(await get(sym, '5', a, b, years), a, b); return [MB.excursion(B, list)]; },
@@ -72,6 +69,11 @@ const ops = {
   async ideas(m) { const a = m.from - MB.WARM[m.tf] * 1440, F = MB.ideaBars(MB.slice(await get(m.sym, m.tf, a, m.to, m.years), a, m.to)); return [MB.ideas(F, MB.ideaAt(m.trades, F.B, F, m.tfMin), { strat: m.strat, tfMin: m.tfMin }).map(({ f, ...o }) => { void f; return o; })]; },
   async prop({ items, opt }, say) { let K = []; for (const m of items) K = K.concat(MB.marks(await fine(m), MB.addSwap(m.trades, m.sym, m.swap), m.cost)); K.sort((a, b) => a.t0 - b.t0); if (K.length < 20) return [{ n: K.length, rows: [] }]; return [{ n: K.length, from: K[0].t0, to: K[K.length - 1].t1, wk: K.filter((t) => t.wk != null).length, rows: MB.rankPlans(K, opt, (p) => say({ part: p })) }]; }
 };
+// un code sur les bougies live. more = { 'SP500|5': bougies ou null } : les autres marchés et timeframes que le code demande. Ce qui manque est rendu dans need, l'app le cherche et relance
+async function onLive({ code, sym, tf, bars, T, more, day }, o) {
+  if (!engine) { importScripts('../vendor/pinets.min.browser.js'); engine = PineTSLib.PineTS; } const B = { ...bars, step: tf }, up = {}, need = new Set(), first = Math.min(B.t[0], ...Object.values(more || {}).filter((q) => q?.t?.length).map((q) => q.t[0]));
+  const r = await MB.runPine(engine, code, { sym, tf, get: async (s, k) => { if (s === sym && k === tf) return B; const id = s + '|' + k, q = more?.[id]; if (q) return { ...q, step: k }; if (q !== null) need.add(id); return s !== sym ? MB.slice(B, 0, 0) : MB.tfMin(k) > MB.tfMin(tf) ? up[k] ??= MB.aggregate(day || 'BTCUSD', B, k) : B; }, warm: first, from: B.t[0], end: T, to: T, now: T, ...o }); return [r, [...need]];
+}
 onmessage = async (e) => {
   const m = e.data;
   if (m.op === 'stop') { stopId = m.upto; return; }

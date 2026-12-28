@@ -1,6 +1,7 @@
 // Essai dans la page (sans compte) : ouvrir l'app, puis exécuter ce fichier. Une ligne NON est un problème. Lancé par charts-et-outils.cjs
 window.__w ??= (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
+  App.live?.stop(true); // bougies du backtest : aucun appel dehors
   const out = [], ok = (n, x, d = '') => out.push((x ? 'ok   ' : 'NON  ') + n + (x ? '' : ' ' + JSON.stringify(d)?.slice(0, 300))), S = App.S, ch = App.chart, D = App.draw, A = App.acts, $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], cv = ch.cv, touch = navigator.maxTouchPoints > 0 && innerWidth < 900, PT = touch ? 'touch' : 'mouse';
   App.page('chart'); await __w(200); S.ins = []; S.cv = {}; App.cvFix(); S.grid = null; App.gridFix(); S.tst = {}; S.tfav = []; App.setSym('XAUUSD', '15'); for (let i = 0; i < 600 && !(ch.d?.t.length > 1000); i++) await __w(100); await __w(200); App.grid.sync(); D.items = []; D.done(); cv.setPointerCapture = () => {};
   const ev = (t, x, y, o = {}) => { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent(t, { clientX: r.left + x, clientY: r.top + y, pointerId: 1, pointerType: PT, bubbles: true, cancelable: true, buttons: t === 'pointermove' ? 1 : 0, ...o })); }, tap = (x, y, o) => { ev('pointerdown', x, y, o); ev('pointerup', x, y, o); }, drag = (a, b, c, d, o) => { ev('pointerdown', a, b, o); ev('pointermove', (a + c) / 2, (b + d) / 2, o); ev('pointermove', c, d, o); ev('pointerup', c, d, o); };

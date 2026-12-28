@@ -1,6 +1,7 @@
 // Essai dans la page (sans compte) : le chart s'ouvre avec les derniers mois, puis toute l'histoire arrive sans rien déplacer. Une ligne NON est un problème.
 window.__w ??= (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
+  App.live?.stop(true); // bougies du backtest : aucun appel dehors
   const out = [], ok = (n, x, d = '') => out.push((x ? 'ok   ' : 'NON  ') + n + (x ? '' : ' ' + JSON.stringify(d)?.slice(0, 300))), S = App.S, c = App.chart, D = App.draw, G = App.grid, cv = c.cv, m = (s) => App.info(s), wait = async (f, n = 900) => { for (let i = 0; i < n && !f(); i++) await __w(25); return f(); };
   App.page('chart'); S.ins = []; S.cv = {}; App.cvFix(); G.pick('r1'); await App.loaded(); cv.setPointerCapture = () => {}; const ev = (t, x, y) => { const r = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent(t, { clientX: r.left + x, clientY: r.top + y, pointerId: 1, pointerType: 'mouse', bubbles: true, buttons: 1 })); };
   // 1. derniers mois, puis tout

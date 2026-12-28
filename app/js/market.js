@@ -2,8 +2,10 @@
 (function (g) {
   'use strict';
   const MB = g.MB, ny = (t) => t + MB.nyOffset(t);
-  // le vrai marché est-il ouvert à cette minute ? Fermé du vendredi 17:00 au dimanche soir, et de 17:00 à 18:00 pour l'or et les indices (New York). Le Bitcoin ne ferme pas
-  MB.openAt = (sym, t) => { const h = MB.MARKETS[sym].day; if (h == null) return true; const L = ny(t), d = new Date(L * 6e4).getUTCDay(), m = ((L % 1440) + 1440) % 1440; return !(d === 6 || (d === 5 && m >= 1020) || (d === 0 && m < h * 60) || (h === 18 && m >= 1020 && m < 1080)); };
+  // le vrai marché est-il ouvert à cette minute ? Fermé du vendredi 17:00 au dimanche soir, et de 17:00 à 18:00 pour l'or et les indices (New York). Le Bitcoin ne ferme pas. Jours fériés : Noël, jour de l'an, et vendredi saint pour l'or. Vérifié avec les bougies Exness de 2020 à 2026
+  const easter = (y) => { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = b >> 2, e = b % 4, g = Math.floor((8 * b + 13) / 25), h = (19 * a + b - d - g + 15) % 30, i = c >> 2, k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 19 * l) / 433), n = Math.floor((h + l - 7 * m + 90) / 25); return Date.UTC(y, n - 1, (h + l - 7 * m + 33 * n + 19) % 32) / 864e5; }, pq = {};
+  const off = (L, m, h, sym) => { const D = Math.floor(L / 1440), d = new Date(D * 864e5), k = d.getUTCMonth() * 100 + d.getUTCDate(), j = d.getUTCDay(); if (h === 18 && (j === 5 && k === 1124 || j === 1 && (k === 1126 || k === 2) && m < 1080)) return true; /* Noël un samedi ou un dimanche, jour de l'an un dimanche : fermé la veille ou le lendemain */ if (k === 1124) return m >= (h === 18 ? 825 : 1020); if (k === 1125 || k === 1) return m < h * 60; if (k === 1131) return m >= 1020; if (sym !== 'XAUUSD' || k < 219 || k > 324) return false; const y = d.getUTCFullYear(), f = (pq[y] ??= easter(y)) - 2; return D === f || D === f - 1 && m >= 1020; };
+  MB.openAt = (sym, t) => { const h = MB.MARKETS[sym].day; if (h == null) return true; const L = ny(t), d = new Date(L * 6e4).getUTCDay(), m = ((L % 1440) + 1440) % 1440; return !off(L, m, h, sym) && !(d === 6 || (d === 5 && m >= 1020) || (d === 0 && m < h * 60) || (h === 18 && m >= 1020 && m < 1080)); };
   // ---- news. Dates : Réserve fédérale (FOMC) et BLS (NFP, CPI), vérifiées avec le mouvement réel des bougies de 1 minute
   const D = (o) => Object.entries(o).flatMap(([y, s]) => s.split(' ').map((x) => Date.UTC(+y, +x.slice(0, 2) - 1, +x.slice(2)) / 864e5));
   const L = MB.NEWS = {

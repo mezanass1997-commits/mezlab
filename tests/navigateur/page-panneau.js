@@ -2,6 +2,7 @@
 // Panneau (marchés, détails, données, objets, alertes), barre des périodes, séparations, recherche rapide, modèles, éditeur Pine, Mon année, rapport du backtest.
 window.__w ??= (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
+  App.live?.stop(true); // bougies du backtest : aucun appel dehors
   const out = [], ok = (n, x, d = '') => out.push((x ? 'ok   ' : 'NON  ') + n + (x ? '' : ' ' + JSON.stringify(d)?.slice(0, 300))), S = App.S, ch = App.chart, D = App.draw, A = App.acts, X = App.replay, St = MB.Store, $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], tel = innerWidth < 900, min = (s) => Date.parse(s + ':00Z') / 6e4, type = (el, v) => { el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }, until = async (f, ms = 8000) => { for (let i = 0; i < ms / 50; i++) { if (f()) return true; await __w(50); } return false; }, B = (d) => ({ dataset: d });
   App.page('chart'); await __w(200); S.ins = []; App.ixFix(); S.grid = null; App.gridFix(); S.cv = {}; App.cvFix(); S.pn = null; S.ixt = []; S.ixd = {}; App.setSym('XAUUSD', '15'); await App.loaded(); App.grid.sync(); D.items = []; D.done(); const open = async (k) => { if (tel) { A.pnO(B({ k })); } else if (S.pn !== k) A.pnT(B({ k })); await __w(120); return $(tel ? '.pop .pb' : '#pnl .pb'); }, F = App.bars, n = F.t.length;
   // panneau

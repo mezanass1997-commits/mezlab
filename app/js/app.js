@@ -32,9 +32,10 @@
   const chart = new MB.Chart($('chart'), { down: (x, y, e) => App.down?.(x, y, e), move: (x, y, e) => App.move?.(x, y, e), up: (x, y, c) => App.up?.(x, y, c), hover: (x, y) => App.hover?.(x, y), dbl: (x, y) => App.dbl?.(x, y), keys: (e) => App.arrows?.(e), tap: (x, y) => App.tap?.(x, y), bar: (i, d) => legend(i, d), trade: (t) => { sel = t && R ? R.sim.trades.indexOf(t) : -1; legendTrade(t); markRow(); }, view: (a) => { if (a < 60 && !App.replay?.on) older(); const h = !(part && a < 4); if ($('hist').hidden !== h) $('hist').hidden = h; App.linked?.(); } });
   let bars = null, part = false, barsFrom = 0, loading = 0, loadedP = Promise.resolve();
   const info = (s) => INDEX.m[s], range = (sym, tf) => { const m = info(sym); return { sym, tf, years: m.years, from: m.from, to: m.to + 1 }; };
+  { const st = chart.setTrades; chart.setTrades = function (t) { st.call(this, t); app.toggleAttribute('data-tr', !!t?.length); }; } // les flèches « trade précédent, suivant » : seulement quand il y a des trades
   const loadBars = (keep) => loadedP = load0(keep);
   async function load0(keep) {
-    const n = ++loading, m = info(S.sym), dc = MB.MARKETS[S.sym].dec; part = false; if (App.live?.on && !App.replay?.on) return live0(n, keep); const small = tfMin(S.tf) < 5, W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
+    const n = ++loading, m = info(S.sym), dc = MB.MARKETS[S.sym].dec; part = false; if (App.live?.on && !App.replay?.on) { if (MB.LIVE[S.sym]) return live0(n, keep); App.live.none(); } const small = tfMin(S.tf) < 5, W = App.replay?.span?.(); let to = m.to + 1; if (W) { [barsFrom, to] = W; if (!keep) { bars = null; chart.msg = 'Chargement des bougies…'; } }
     else if (!keep) { barsFrom = small ? Math.max(m.from, to - (S.tf === '1' ? 120 : 365) * 1440) : m.from; bars = null; chart.d = null; chart.msg = 'Chargement des bougies…'; chart.draw(); }
     try {
       const ask = { op: 'bars', sym: S.sym, tf: S.tf, years: m.years, from: barsFrom, to };
@@ -45,13 +46,14 @@
     } catch (e) { if (n === loading) { part = false; if (chart.d) { toast('Toute l’histoire du marché n’est pas arrivée. Vérifie ta connexion et recharge la page.', 8000); return; } chart.msg = 'Impossible de charger les bougies. Vérifie ta connexion.'; chart.draw(); toast(e.message); } }
   }
   async function live0(n, keep) { // prix live : les bougies de la source (live.js), pas nos fichiers
-    if (!keep) { bars = null; chart.d = null; chart.msg = 'Connexion au prix live…'; chart.draw(); $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}</span>`; } let f = null, m = ''; try { f = await App.live.open(S.sym, S.tf); } catch (e) { m = e.message; } if (n !== loading) return;
+    if (!keep && !App.live.has(S.sym, S.tf)) { bars = null; chart.d = null; chart.msg = 'Connexion au prix live…'; chart.draw(); $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}</span>`; } let f = null, m = ''; try { f = await App.live.open(S.sym, S.tf); } catch (e) { m = e.message; } if (n !== loading) return;
     if (!f) { bars = null; chart.d = null; chart.msg = m || 'Pas de prix live.'; chart.draw(); App.barsReady?.(); App.splashOff?.(); return; } bars = f.D; chart.set(bars, tfMin(S.tf), f.dec, keep); legend(bars.t.length - 1, bars); overlay(); App.barsReady?.(); App.splashOff?.();
   }
-  function older() { if (App.live?.on) { App.live.older(); return; } const m = info(S.sym); if (!bars || tfMin(S.tf) >= 5 || barsFrom <= m.from || older.busy) return; older.busy = true; barsFrom = Math.max(m.from, barsFrom - (S.tf === '1' ? 180 : 365) * 1440); loadBars(true).finally(() => { older.busy = false; }); }
-  function legend(i, d) {
+  function older() { if (App.live?.on && MB.LIVE[S.sym]) { App.live.older(); return; } const m = info(S.sym); if (!bars || tfMin(S.tf) >= 5 || barsFrom <= m.from || older.busy) return; older.busy = true; barsFrom = Math.max(m.from, barsFrom - (S.tf === '1' ? 180 : 365) * 1440); loadBars(true).finally(() => { older.busy = false; }); }
+  const tvTf = App.tvTf = (tf) => MB.big(tf) ? { D: '1J', W: '1S', M: '1M' }[tf] : +tf < 60 ? tf : +tf / 60 + 'h'; // comme sur TradingView : 5, 15, 1h
+  function legend(i, d) { // nom du marché, timeframe, source ; puis O H L C de la couleur de la bougie
     if (!d || !d.t.length) return; const f = (x) => chart.fmt(x), up = d.c[i] >= d.o[i];
-    $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}${App.live?.on && MB.LIVE[S.sym] ? ` <em class="pc lvt">${MB.LIVE[S.sym].tv}</em>` : ''}</span>` + (S.cv?.oh === false ? '' : `<span>O <b>${f(d.o[i])}</b></span><span>H <b>${f(d.h[i])}</b></span><span>L <b>${f(d.l[i])}</b></span><span>C <b>${f(d.c[i])}</b></span><span>${sg((d.c[i] / d.o[i] - 1) * 100, 2, ' %')}</span>`);
+    const lv = App.live?.on && MB.LIVE[S.sym], sg1 = `<span class="${up ? 'u' : 'd'}">`; $('legend').innerHTML = `<span class="lgt">${S.sym}<i>·</i>${tvTf(S.tf)}${lv ? `<i class="pc">·</i><em class="pc">${MB.LIVESRC[lv.src].n}</em><u title="Prix live"></u>` : ''}</span>` + (S.cv?.oh === false ? '' : `<span class="ohl"><span>O <b>${f(d.o[i])}</b></span><span>H <b>${f(d.h[i])}</b></span><span>L <b>${f(d.l[i])}</b></span><span>C <b>${f(d.c[i])}</b></span>${sg1}${sg((d.c[i] / d.o[i] - 1) * 100, 2, ' %')}</span></span>`.replace(/<b>/g, `<b class="${up ? 'u' : 'd'}">`));
   }
   function legendTrade(t, u0) {
     $('tinfo').hidden = !t;
@@ -350,7 +352,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
     if (pop && !q('.pop') && !q('#pops') && !(pop === 'order' && q('#chart'))) closePop();
     if ((x = q('[data-act]'))) { App.acts[x.dataset.act]?.(x, e); return; }
     if (q('[data-close]')) closePop();
-    else if ((x = q('[data-page]')) && x !== app) page(x.dataset.page);
+    else if ((x = q('[data-page]')) && x !== app) { page(x.dataset.page); if (x.dataset.page === 'chart') App.live?.go(); }
     else if ((x = q('[data-sym]'))) { closePop(); setSym(x.dataset.sym, S.tf); setDraft({ sym: S.sym, sp: null }); }
     else if ((x = q('[data-tf]'))) { closePop(); setSym(S.sym, x.dataset.tf); if (S.tf !== 'W' && S.tf !== 'M') setDraft({ tf: S.tf }); }
     else if ((x = q('[data-show=news]'))) { App.acts.news(); x.setAttribute('aria-checked', !!S.news); }

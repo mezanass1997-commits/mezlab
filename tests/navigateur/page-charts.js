@@ -1,6 +1,7 @@
 // Essai dans la page (sans compte) : ouvrir l'app, puis exécuter ce fichier. Une ligne NON est un problème. Lancé par charts-et-outils.cjs
 window.__w ??= (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
+  App.live?.stop(true); // bougies du backtest : aucun appel dehors
   const out = [], ok = (n, x, d = '') => out.push((x ? 'ok   ' : 'NON  ') + n + (x ? '' : ' ' + JSON.stringify(d)?.slice(0, 400))), S = App.S, ch = App.chart, G = App.grid, R = App.replay, D = App.draw, $ = (s) => document.querySelector(s), min = (s) => Date.parse(s + ':00Z') / 6e4, T5 = (tf) => tf === 'D' ? 1440 : +tf;
   const ready = async () => { for (let i = 0; i < 600 && !(ch.d?.t.length > 500); i++) await __w(80); for (let i = 0; i < 600 && G.L.some((q) => !q.c.d?.t.length || q.busy); i++) await __w(80); await __w(200); };
   App.page('chart'); await __w(200); S.ins = []; S.cv = {}; App.cvFix(); S.two = { sym: 'US100', tf: '5' }; S.grid = null; App.gridFix(); ok('ancien « 2 charts » gardé', S.grid.id === 'r2' && S.grid.cells[1].sym === 'US100' && S.two === null, S.grid); S.grid = null; App.gridFix(); App.setSym('XAUUSD', '15'); await ready();

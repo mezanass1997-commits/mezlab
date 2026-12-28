@@ -2,7 +2,7 @@
 (function (g) {
   'use strict';
   const MB = g.MB;
-  const FONT = '12px "Red Hat Text", system-ui, sans-serif', BOLD = '600 12px "Red Hat Text", system-ui, sans-serif';
+  const FONT = '12px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif', BOLD = '600 12px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
   const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   const p2 = (x) => (x < 10 ? '0' : '') + x;
   const lum = (h) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * 3 + ((n >> 8) & 255) * 6 + (n & 255)) / 10; };
@@ -93,8 +93,8 @@
       const c = this.cv, P = new Map(); let mode = null, sx = 0, sy = 0, r0 = 0, moved = false, pinch = 0, ya = 0, yb = 0, hold = 0, touch = false, V = [], fly = 0; const still = () => { cancelAnimationFrame(fly); fly = 0; }; this.moved = (k) => { r0 += k; };
       const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       c.addEventListener('pointerdown', (e) => {
-        const [x, y] = pos(e); touch = e.pointerType !== 'mouse'; this.shift = e.shiftKey; this.ctrl = e.ctrlKey || e.metaKey; still(); V = []; if (e.button === 1) { e.preventDefault(); this.on.mid?.(x, y); return; } if (e.button === 2) return; c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;
-        if (P.size === 1 && this.v.plus && this.cross && x <= this.pw && x > this.pw - (touch ? 34 : 24) && Math.abs(y - this.cross[1]) < (touch ? 20 : 12) && y < this.mainH) { mode = 'plus'; sx = x; sy = this.cross[1]; return; }
+        const [x, y] = pos(e); touch = this.finger = e.pointerType !== 'mouse'; this.shift = e.shiftKey; this.ctrl = e.ctrlKey || e.metaKey; still(); V = []; if (e.button === 1) { e.preventDefault(); this.on.mid?.(x, y); return; } if (e.button === 2) return; c.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [x, y]); moved = false;
+        if (P.size === 1 && this.v.plus && this.cross && (touch ? x > this.pw - 40 : x <= this.pw && x > this.pw - 24) && Math.abs(y - this.cross[1]) < (touch ? 22 : 12) && y < this.mainH) { mode = 'plus'; sx = x; sy = this.cross[1]; return; }
         if (P.size === 2) { if (mode === 'ext') this.on.up?.(sx, sy, true); clearTimeout(hold); const [a, b] = [...P.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); mode = 'pinch'; this.cross = null; return; }
         sx = x; sy = y; r0 = this.right; ya = this.y0; yb = this.y1; mode = x > this.pw ? 'price' : y > this.H - this.axH ? 'time' : 'pan'; if (this.edge(y, e.pointerType !== 'mouse')) { mode = 'split'; return; }
         if (mode === 'pan' && this.d && !(this.panes.length && y > this.mainH) && this.on.down?.(x, y, e)) { mode = 'ext'; this.cross = null; this.draw(); return; }
@@ -151,12 +151,16 @@
       }
       return b;
     }
+    last(c, pw, y, s, light, main) {
+      const t = this.cdt?.(), h = t ? 33 : 20, y0 = Math.max(0, Math.min(main - h, y - 10)); c.fillStyle = light ? '#131722' : '#434651'; c.fillRect(pw + 1, y0, this.axW - 2, h); c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = FONT; c.fillText(s, pw + 6, y0 + 10.5); if (t) { c.globalAlpha = .8; c.fillText(t, pw + 6, y0 + 24); c.globalAlpha = 1; }
+      if (t && this.name && pw > 300) { const w = c.measureText(this.name).width + 10; c.fillStyle = light ? '#131722' : '#434651'; c.fillRect(pw - w - 1, y0, w, 20); c.fillStyle = '#fff'; c.fillText(this.name, pw - w + 4, y0 + 10.5); }
+    }
     // ---- dessin
     draw(now) { if (now) { cancelAnimationFrame(this.raf); this.raf = 0; this.paint(); } else if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); }); }
     fmt(p) { const s = Math.abs(p).toFixed(this.dec).split('.'); return (p < 0 ? '−' : '') + s[0].replace(/(\d)(?=(\d{3})+$)/g, '$1 ') + (s[1] ? ',' + s[1] : ''); }
     paint() {
       const c = this.cx, W = this.W, H = this.H, T = this.theme; if (!W) return;
-      const light = lum(T.bg) > 140, txt = light ? '#3f4757' : '#b4bccb', grid = light ? '#e6e9f0' : '#262d3e', line = light ? '#cfd5e1' : '#2c3447';
+      const light = lum(T.bg) > 140, txt = light ? '#131722' : '#b8b8b8', grid = light ? '#e6e9f0' : '#262d3e', line = light ? '#cfd5e1' : '#2c3447';
       c.setTransform(this.k, 0, 0, this.k, 0, 0); c.fillStyle = T.bg; c.fillRect(0, 0, W, H); c.font = FONT; c.textBaseline = 'middle';
       const d = this.d; if (!d || !d.t.length || this.wait) { c.fillStyle = txt; c.textAlign = 'center'; c.fillText(this.wait ? 'Chargement…' : this.msg || '', W / 2, H / 2); return; }
       const pw = this.pw, n = d.t.length, OL = [this.show.lines && this.ov, this.oi].filter(Boolean), OZ = [this.show.zones && this.ov, this.oi].filter(Boolean), sub = OL.some((o) => o.lines.some((l) => l.pane === 1 && l.seg.length));
@@ -196,11 +200,11 @@
       // axes
       c.fillStyle = T.bg; c.fillRect(pw, 0, this.axW, H); c.fillRect(0, H - this.axH, W, this.axH);
       c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, H - this.axH + .5); c.lineTo(W, H - this.axH + .5); c.stroke();
-      c.fillStyle = txt; c.textAlign = 'left'; { let q = -99; for (const p of labs) { const y = this.Y(p); if (y > 8 && y < main - 6 && Math.abs(y - ly) > 16 && !(this.cd && y > ly && y < ly + 38) && Math.abs(y - q) > 15) { /* cd : live, le temps restant est écrit sous le prix */ c.fillText(this.axf(p), pw + 6, y); q = y; } } }
+      c.fillStyle = txt; c.textAlign = 'left'; { let q = -99; for (const p of labs) { const y = this.Y(p); if (y > 8 && y < main - 6 && Math.abs(y - ly) > 16 && !(this.cd && y > ly && y < ly + 32) && Math.abs(y - q) > 15) { /* cd : live, le temps restant est écrit sous le prix */ c.fillText(this.axf(p), pw + 6, y); q = y; } } }
       c.textAlign = 'center'; for (const [i, s, big] of times) { const x = this.X(i); if (x > 18 && x < pw - 14) { c.font = big ? BOLD : FONT; c.fillText(s, x, H - this.axH / 2); } } c.font = FONT;
       if (sub && this._sub) { const q = this._sub; c.textAlign = 'left'; for (const p of this.ticks(q.lo, q.hi, q.h)) { const y = q.Y(p); if (y > q.y0 + 8 && y < q.y0 + q.h - 8) c.fillText(String(Math.abs(p) >= 1000 ? Math.round(p) : +p.toFixed(4)), pw + 6, y); } }
       for (const q of ex) { c.strokeStyle = line; c.lineWidth = 1; c.beginPath(); c.moveTo(0, q.y0 + .5); c.lineTo(W, q.y0 + .5); c.stroke(); c.fillStyle = txt; c.textAlign = 'left'; q.axis(c, pw, txt); }
-      if (ly > 0 && ly < main) this.tag(c, pw, ly, this.axf(lp), '#465069');
+      if (ly > 0 && ly < main) this.last(c, pw, ly, this.axf(lp), light, main); // étiquette du prix, comme sur TradingView : le prix, le temps qui reste, et le nom du marché à côté
       if (this.show.trades && this.sel) for (const [p, col] of [[this.sel.e, '#2257e7'], [this.sel.sl, '#c81e2e'], [this.sel.tp, '#067a67']]) if (Number.isFinite(p)) this.tag(c, pw, this.Y(p), this.fmt(p), col);
       for (const l of this.layers) l.axis?.(c, pw, main);
       if (this.cross) this.crosshair(c, d, n, pw, H, main, light);
@@ -321,7 +325,7 @@
         for (const [t, p, text, col, tc, st, yl] of ov.live ? ov.labels.slice().sort((q, r) => r[0] - q[0]) : ov.labels) {
           if (cut != null && t >= cut) continue; const i = this.indexOf(t), x = this.X(i); if (x < -80 || x > this.pw + 80) continue; const q = Math.max(0, Math.min(this.d.t.length - 1, Math.round(i)));
           const L = String(text).split('\n').slice(0, 6), y = /above|ab$/.test(yl) ? this.Y(this.d.h[q]) - 6 : /below|bl$/.test(yl) ? this.Y(this.d.l[q]) + 6 : this.Y(p), s = String(st || ''); if (y < -60 || y > H + 60) continue;
-          c.font = '11px "Red Hat Text", system-ui, sans-serif'; const w = Math.max(...L.map((z) => c.measureText(z).width)) + 10, h = L.length * 13 + 6, none = /none|text_outline/.test(s) || !text;
+          c.font = '11px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif'; const w = Math.max(...L.map((z) => c.measureText(z).width)) + 10, h = L.length * 13 + 6, none = /none|text_outline/.test(s) || !text;
           let bx = x - w / 2, by = y - h - 5; if (/label_up|lup/.test(s)) by = y + 5; else if (/label_left/.test(s)) { bx = x + 5; by = y - h / 2; } else if (/label_right/.test(s)) { bx = x - w - 5; by = y - h / 2; } else if (/center|lcr/.test(s) || none) by = y - h / 2;
           if (ov.live && text) { if (seen.some((r) => bx < r[2] + 2 && bx + w > r[0] - 2 && by < r[3] + 1 && by + h > r[1] - 1)) continue; seen.push([bx, by, bx + w, by + h]); }
           const alpha = col && col.length === 9 ? parseInt(col.slice(7), 16) : 255; if (!none && col && alpha > 8) { c.fillStyle = col; c.beginPath(); c.roundRect(bx, by, w, h, 3); c.fill(); }
@@ -362,8 +366,8 @@
     crosshair(c, d, n, pw, H, main, light) {
       const [x, y] = this.cross, i = Math.max(0, Math.round(this.I(x))), q = Math.min(n - 1, i), cx = this.X(i), col = light ? '#5b6577' : '#8b96ab', cu = this.v.cur;
       if (cu === 'd') { c.fillStyle = col; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); } else if (cu !== 'f') { c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, H - this.axH); c.moveTo(0, y); c.lineTo(pw, y); c.stroke(); c.setLineDash([]); }
-      if (y < main) { this.tag(c, pw, y, this.axf(this.P(y)), '#33405c'); if (this.v.plus) { const r = 9, px = pw - 12; c.fillStyle = '#33405c'; c.beginPath(); c.arc(px, y, r, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(px - 4, y); c.lineTo(px + 4, y); c.moveTo(px, y - 4); c.lineTo(px, y + 4); c.stroke(); } } else this.panes.find((q) => y >= q.y0 && y < q.y0 + q.h)?.cross(c, pw, y);
-      const s = this.when(this.timeAt(i)); c.font = BOLD; const w = c.measureText(s).width + 14, tx = Math.max(w / 2, Math.min(pw - w / 2, cx)); c.fillStyle = '#33405c'; c.beginPath(); c.roundRect(tx - w / 2, H - this.axH + 3, w, 20, 3); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(s, tx, H - this.axH / 2 + .5); c.font = FONT;
+      if (y < main) { this.tag(c, pw, y, this.axf(this.P(y)), (light ? '#131722' : '#4a4d57')); if (this.v.plus) { const r = this.finger ? 13 : 9, px = pw - r - 3; c.fillStyle = (light ? '#131722' : '#4a4d57'); c.beginPath(); c.arc(px, y, r, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(px - 4, y); c.lineTo(px + 4, y); c.moveTo(px, y - 4); c.lineTo(px, y + 4); c.stroke(); } } else this.panes.find((q) => y >= q.y0 && y < q.y0 + q.h)?.cross(c, pw, y);
+      const s = this.when(this.timeAt(i)); c.font = BOLD; const w = c.measureText(s).width + 14, tx = Math.max(w / 2, Math.min(pw - w / 2, cx)); c.fillStyle = (light ? '#131722' : '#4a4d57'); c.beginPath(); c.roundRect(tx - w / 2, H - this.axH + 3, w, 20, 3); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(s, tx, H - this.axH / 2 + .5); c.font = FONT;
       this.on.bar?.(q, d); this.on.cross?.(this.timeAt(i));
     }
   }

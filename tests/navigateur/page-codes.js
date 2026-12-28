@@ -1,6 +1,7 @@
 // Essai dans la page (sans compte) : codes Pine posés sur le chart, timeframes en plus, éditeur. Une ligne NON est un problème.
 window.__w ??= (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
+  App.live?.stop(true); // bougies du backtest : aucun appel dehors
   const out = [], ok = (n, x, d = '') => out.push((x ? 'ok   ' : 'NON  ') + n + (x ? '' : ' ' + JSON.stringify(d)?.slice(0, 300))), S = App.S, c = App.chart, A = App.acts, I = App.ind, $ = (q) => document.querySelector(q), wait = async (f, n = 800) => { for (let i = 0; i < n && !f(); i++) await __w(25); return !!f(); }, min = (s) => Date.parse(s + ':00Z') / 6e4, st = MB.Store;
   const SRC = `//@version=5
 indicator('Essai zones', overlay=true)

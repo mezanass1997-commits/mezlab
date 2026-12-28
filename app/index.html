@@ -9,7 +9,7 @@
 <meta name="claude:search" content="Backtest and replay app with a large dark candlestick chart for nine markets, from 2020, 1 minute to 1 day. Paste Pine Script code to see its signals, trades, win rate, drawdown and monthly calendar, or replay the market candle by candle with market, limit and stop orders. Includes drawing and ICT tools, own trading rules, a trade journal with tags, Monte Carlo and a comparison of two strategies. Similar to FX Replay or a TradingView strategy tester.">
 <meta name="theme-color" content="#121214">
 <script data-mode>try { if (JSON.parse(localStorage.getItem('mb.set') || '{}').mode === 'clair') document.documentElement.dataset.mode = 'clair'; } catch { /* premier passage */ }</script>
-<script>/* les dernières bougies partent en même temps que l'app, sans attendre le code */ try { if (/^http/.test(location.protocol) && !self.claude) { const s = JSON.parse(localStorage.getItem('mb.set') || '{}'); for (const u of ['index', (/^\w{5,6}$/.test(s.sym) ? s.sym : 'US100') + (s.tf === '1' || s.tf === '3' ? '_1r' : '_5r')]) fetch('data/' + u + '.json').catch(() => {}); } } catch { /* pas grave */ }</script>
+<script>/* les dernières bougies partent en même temps que l'app, sans attendre le code */ try { if (/^http/.test(location.protocol) && !self.claude) { const s = JSON.parse(localStorage.getItem('mb.set') || '{}'); for (const u of ['index', ...(s.sym === 'GBPJPY' ? [s.sym + (s.tf === '1' || s.tf === '3' ? '_1r' : '_5r')] : [])]) fetch('data/' + u + '.json').catch(() => {}); } } catch { /* pas grave */ }</script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700;800&amp;family=Red+Hat+Mono:wght@400;500&amp;family=Red+Hat+Text:wght@400;500;600;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
@@ -21,22 +21,25 @@
   <div id="rbar" class="pc rep" role="toolbar" aria-label="Replay"></div>
   <header class="bar">
     <button type="button" class="lg0 pc" data-page="home" title="Accueil" aria-label="Accueil"><svg class="logo" width="34" height="34" aria-hidden="true" viewBox="0 0 512 512"><g><path fill="var(--s1)" d="M256 8L328.6 80.6H431.4V183.4L504 256L431.4 328.6V431.4H328.6L256 504L183.4 431.4H80.6V328.6L8 256L80.6 183.4V80.6H183.4z"/><path fill="var(--s2)" d="M138 153H194L256 244L318 153H374V359H318V230L256 321L194 230V359H138zM158 118H174V394H158zM338 106H354V374H338z"/></g></svg></button>
-    <h1><button type="button" class="b sym" data-pop="sym" id="bSym"><span id="symName">US100</span><i class="i dn"></i></button></h1>
+    <h1><button type="button" class="b sym" data-pop="sym" id="bSym"><i class="i sch"></i><span id="symName">US100</span><i class="i dn"></i></button></h1>
+    <button type="button" class="b ic pc nrm" data-pop="cmp" title="Comparer un marché" aria-label="Comparer un marché"><i class="i plus"></i></button><span class="sep pc"></span>
     <div class="tfs pc" id="tfs" role="group" aria-label="Timeframe"></div>
     <button type="button" class="b tel" data-pop="tf"><span id="tfName">5m</span><i class="i dn"></i></button>
-    <button type="button" class="b ic pc" data-pop="ctype" title="Type de chart" aria-label="Type de chart"><span data-ti></span></button>
-    <button type="button" class="b ic pc" data-pop="grid" title="Plusieurs charts" aria-label="Plusieurs charts"><span data-gi></span></button>
+    <span class="sep pc"></span><button type="button" class="b ic pc" data-pop="ctype" title="Type de chart" aria-label="Type de chart"><span data-ti></span></button>
+    <button type="button" class="b pc" data-act="inOpen" title="Indicateurs (touche /)"><i class="i ind"></i>Indicateurs</button>
+    <button type="button" class="b pc nrm" data-act="alPn" title="Alertes"><i class="i bel"></i>Alerte</button>
     <span class="sep pc"></span>
-    <button type="button" class="b pc" data-pop="tools" title="Outils de dessin"><i class="i brush"></i>Outils<i class="i dn"></i></button>
+    <button type="button" class="b pc otl" data-pop="tools" title="Outils de dessin"><i class="i brush"></i>Outils<i class="i dn"></i></button>
     <button type="button" class="b tel" data-act="inOpen" title="Indicateurs" aria-label="Indicateurs"><i class="i ind"></i></button>
     <button type="button" class="b aff" data-pop="ind" title="Affichage" aria-label="Affichage du code"><i class="i eyo"></i><span class="pc">Affichage</span><i class="i dn pc"></i></button>
+    <button type="button" class="b tel" data-pop="tools" title="Outils de dessin" aria-label="Outils de dessin"><i class="i brush"></i></button>
+    <button type="button" class="b tel nrm" data-act="alPn" title="Alertes" aria-label="Alertes"><i class="i bel"></i></button>
     <button type="button" class="b thm" data-pop="theme" title="Thème" aria-label="Thème du chart"><span class="sw" id="sw"><b></b><b></b></span><span class="pc">Thème</span><i class="i dn pc"></i></button>
     <button type="button" class="b pc nrm" data-page="pine" title="Code Pine"><i class="i code"></i>Code Pine</button>
-    <button type="button" class="b pc" data-act="inOpen" title="Indicateurs (touche /)"><i class="i ind"></i>Indicateurs</button>
     <button type="button" class="b pc" data-pop="lay" title="Mises en page" aria-label="Mises en page"><i class="i sdr"></i><span class="rep">Mises en page</span></button>
     <button type="button" class="b ic pc nrm" data-pop="news" title="News" aria-label="News"><i class="i news"></i></button>
     <span class="grow"></span>
-    <span class="upto pc" id="upto"></span>
+    <span class="upto pc" id="upto"></span><button type="button" class="b ic pc" data-pop="grid" title="Plusieurs charts" aria-label="Plusieurs charts"><span data-gi></span></button>
     <button type="button" class="b pc nrm" data-page="labo" title="Labo"><i class="i lab"></i>Labo</button>
     <button type="button" class="b pc nrm" data-page="strat" title="Stratégies"><i class="i hist"></i>Stratégies</button>
     <button type="button" class="b ic pc" data-act="full" aria-label="Plein écran"><i class="i full"></i></button>
@@ -81,7 +84,7 @@
     <span class="rep fA" id="fA"></span>
     <span class="right rep"><button type="button" class="b line" data-act="rDash"><i class="i ana"></i>Analyse</button><button type="button" class="b line" data-act="rAccount"><i class="i sdb"></i>Positions <b id="fN"></b></button></span>
   </footer>
-  <div class="ctl tel nrm"><button type="button" class="b line" data-pop="tools" title="Outils de dessin"><i class="i brush"></i>Outils</button><button type="button" class="b line" data-act="seNew"><i class="i play2"></i>Replay</button><button type="button" class="b line ic" data-trade="-1" aria-label="Trade précédent"><i class="i lt"></i></button><button type="button" class="b line ic" data-pop="date" aria-label="Aller à une date"><i class="i cal"></i></button><button type="button" class="b line ic" data-trade="1" aria-label="Trade suivant"><i class="i rt"></i></button></div>
+  <div class="ctl tel nrm tnv"><button type="button" class="b line ic" data-trade="-1" aria-label="Trade précédent"><i class="i lt"></i></button><button type="button" class="b line ic" data-pop="date" aria-label="Aller à une date"><i class="i cal"></i></button><button type="button" class="b line ic" data-trade="1" aria-label="Trade suivant"><i class="i rt"></i></button></div>
   <div class="ctl tel rep"><button type="button" class="b line ic" data-pop="tools" title="Outils de dessin" aria-label="Outils"><i class="i brush"></i></button><button type="button" class="b line ic" data-act="rPrev" aria-label="Bougie précédente"><i class="i pv"></i></button><button type="button" class="b blue" data-act="rPlay" aria-label="Lecture"><i class="i play"></i></button><button type="button" class="b line ic" data-act="rNext" aria-label="Bougie suivante"><i class="i nx"></i></button><button type="button" class="b line" data-pop="order">Ordre</button><button type="button" class="b line ic" data-pop="rmenu" aria-label="Menu du replay"><i class="i dots"></i></button></div>
 <nav class="tabs tel" aria-label="Pages"><button type="button" data-page="home"><i class="i home"></i>Accueil</button><button type="button" data-page="chart"><i class="i chart"></i>Chart</button><button type="button" data-page="sess"><i class="i play2"></i>Sessions</button><button type="button" data-page="strat"><i class="i hist"></i>Stratégies</button><button type="button" data-act="menu"><i class="i menu"></i>Menu</button></nav>
 
