@@ -1,8 +1,14 @@
 name: Ajouter les nouvelles données
-# Une fois par mois. Le robot passe du 2 au 6 : si tout est déjà là, il ne fait rien.
+# Chaque lundi : les bougies de la semaine (le live colle son passé et le niveau du US100 dessus).
+# Et du 2 au 6 du mois : le mois d'avant doit être complet. Si tout est déjà là, le robot ne fait rien.
+# Un changement de ce fichier ou de etat.py le lance aussi, pour l'essayer tout de suite.
 on:
   schedule:
+    - cron: '23 5 * * 1'
     - cron: '23 5 2-6 * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/donnees.yml', 'tools/etat.py']
   workflow_dispatch:
     inputs:
       force:
@@ -34,8 +40,11 @@ jobs:
         run: bash tools/prendre.sh
       - id: e
         name: Est-ce qu'il manque quelque chose ?
+        env:
+          QUAND: ${{ github.event.schedule }}
         run: |
-          B=$(python3 tools/etat.py app/data); [ "$FORCE" = true ] && B=oui
+          if [ "$QUAND" = '23 5 2-6 * *' ]; then B=$(python3 tools/etat.py app/data); else B=$(python3 tools/etat.py app/data --jours 3); fi
+          if [ "$FORCE" = true ]; then B=oui; fi
           echo "besoin=$B" | tee -a "$GITHUB_OUTPUT"
       - name: Ajouter les nouvelles bougies
         if: steps.e.outputs.besoin == 'oui'
@@ -53,7 +62,7 @@ jobs:
           [ -f DONNEES.md ] || printf '# Journal des données\n\nÉcrit par le robot à chaque mise à jour.\n\n' > DONNEES.md
           printf -- '- %s : bougies jusqu’au %s\n' "$(date +%d/%m/%Y)" "$(python3 -c 'import json,datetime as d; print((d.datetime(1970,1,1)+d.timedelta(minutes=min(v["to"] for v in json.load(open("app/data/index.json"))["m"].values()))).strftime("%d/%m/%Y"))')" >> DONNEES.md
           git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add DONNEES.md; git commit -qm 'Données du mois ajoutées'
+          git add DONNEES.md; git commit -qm 'Nouvelles bougies ajoutées'
           for i in 1 2 3; do git pull -q --rebase --autostash origin main && git push -q origin HEAD:main && break; sleep 5; done
           gh workflow run pages.yml --ref main
       - name: Tout est complet ?
