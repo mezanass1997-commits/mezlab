@@ -8,6 +8,7 @@ design/
 __pycache__/
 node_modules/
 !app/apk/mezlab.apk
+!app/apk/mezlab-1.3.apk
 CLAUDE.local.md
 LIRE-MOI.md
 tests/navigateur/*.png
