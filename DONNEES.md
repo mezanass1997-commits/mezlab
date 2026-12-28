@@ -3,3 +3,4 @@
 Écrit par le robot à chaque mise à jour.
 
 - 25/12/2026 : bougies jusqu’au 24/12/2026
+- 28/12/2026 : bougies jusqu’au 27/12/2026
