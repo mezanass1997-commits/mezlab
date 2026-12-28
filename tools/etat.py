@@ -1,6 +1,6 @@
 """Dit si les données vont jusqu'à la fin du mois dernier.
 usage : python3 etat.py app/data              affiche oui (il manque quelque chose) ou non
-        python3 etat.py app/data --jours 3    oui aussi quand les bougies ont plus de 3 jours
+        python3 etat.py app/data --jours 1    oui aussi quand la veille manque
         python3 etat.py app/data --fin        s'arrête en erreur s'il manque encore un marché"""
 import datetime as dt, json, sys
 M = json.load(open(f'{sys.argv[1]}/index.json'))['m']; need = dt.date.today().replace(day=1) - dt.timedelta(4)  # 4 jours : week-end et jours fériés

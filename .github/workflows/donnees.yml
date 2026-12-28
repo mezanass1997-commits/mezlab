@@ -1,10 +1,10 @@
 name: Ajouter les nouvelles données
-# Chaque lundi : les bougies de la semaine (le live colle son passé et le niveau du US100 dessus).
+# Du mardi au samedi : les bougies de la veille (le live colle son passé et le niveau du US100 dessus). Exness refait son fichier chaque nuit.
 # Et du 2 au 6 du mois : le mois d'avant doit être complet. Si tout est déjà là, le robot ne fait rien.
 # Un changement de ce fichier ou de etat.py le lance aussi, pour l'essayer tout de suite.
 on:
   schedule:
-    - cron: '23 5 * * 1'
+    - cron: '23 5 * * 2-6'
     - cron: '23 5 2-6 * *'
   push:
     branches: [main]
@@ -43,7 +43,7 @@ jobs:
         env:
           QUAND: ${{ github.event.schedule }}
         run: |
-          if [ "$QUAND" = '23 5 2-6 * *' ]; then B=$(python3 tools/etat.py app/data); else B=$(python3 tools/etat.py app/data --jours 3); fi
+          if [ "$QUAND" = '23 5 2-6 * *' ]; then B=$(python3 tools/etat.py app/data); else B=$(python3 tools/etat.py app/data --jours 1); fi
           if [ "$FORCE" = true ]; then B=oui; fi
           echo "besoin=$B" | tee -a "$GITHUB_OUTPUT"
       - name: Ajouter les nouvelles bougies
