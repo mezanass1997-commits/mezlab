@@ -367,5 +367,10 @@ const load = async (f) => MB.decode(JSON.parse(fs.readFileSync(D + f)));
   await T('prix live : nos bougies Exness remises au niveau de la source', () => {
     const t = Array.from({ length: 100 }, (_, i) => i * 5), f = (g) => Float64Array.from(t, g), E = { t: f((x) => x), o: f((x) => x), h: f((x) => x + 1), l: f((x) => x - 1), c: f((x) => x), v: f(() => 10) }, A = { t: f((x) => x).subarray(40), c: f((x) => x + 6 + (x === 300 ? 50 : 0)).subarray(40), v: f(() => 20).subarray(40) }, g = MB.liveGap(A, E); assert.deepEqual([g.d, g.v], [6, 2]); const R = MB.liveRows(E, g, 200); assert.equal(R.length, 40); assert.deepEqual(R[1], [5, 11, 12, 10, 11, 20]); assert.equal(MB.liveGap({ ...A, t: f((x) => x + 1).subarray(40) }, E), null);
   });
+  await T('codes Pine : les raccourcis du moteur donnent exactement le même résultat que le code entier', async () => {
+    if (!globalThis.PineTSLib) (0, eval)(fs.readFileSync(path.join(__dirname, '../app/vendor/pinets.min.browser.js'), 'utf8')); const P = globalThis.PineTSLib.PineTS, C = require('./codes-rapides.js'), D5 = {}, ser = {}; for (const s of ['XAUUSD', 'SP500']) { const d = await load(s + '_5.json'); D5[s] = MB.slice(d, d.t.at(-1) - 60 * 1440, d.t.at(-1) - 5 * 1440); }
+    const end = Math.min(...Object.values(D5).map((d) => d.t.at(-1))) + 5, get = async (s, k) => ser[s + k] ??= MB.slice(MB.aggregate(s, D5[s], k), 0, end), B = await get('XAUUSD', '5'), warm = B.t.at(-900), go = async (code, slim) => JSON.stringify(await MB.runPine(P, code, { sym: 'XAUUSD', tf: '5', get, warm, from: warm, end, to: end, now: end, draw: true, raw: true, slim }));
+    for (const k in C) { const a = await go(C[k], false); assert(a.length > 600, k + ' : trop peu de résultats'); for (let i = 0; i < 2; i++) assert(await go(C[k], true) === a, k + ' : résultat différent'); }
+  });
   console.log(n + ' tests réussis');
 })();

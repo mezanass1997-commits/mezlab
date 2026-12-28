@@ -33,6 +33,38 @@
     configure() {}
   });
 
+  // ---- plus vite, même résultat. Un code avec request.security tourne une fois par timeframe demandé, et recalcule partout la même chose. On enlève seulement ce qui ne peut rien changer ; au moindre doute, on garde le code entier
+  const OBJ = /\b(array|matrix|map|table|label|box|line|linefill|polyline|chart)\s*\.|\.(new|copy|split|from)\b|callMethod/, RISK = /\b(label|box|line|linefill|polyline|table|strategy|log|runtime|request|alert|alertcondition|plot\w*|hline|fill|bgcolor|barcolor)\s*[.(]|\.random\b|callMethod|varip/, SCRIPT = /^ {2}(indicator|strategy|library)\(/, GLB = /(?:^|[^$])\$\.(?:let|var|const)\.(\w+)/g;
+  const bare = (s) => s.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, "''"), all = (s, re) => [...s.matchAll(re)].map((m) => m[1]), words = (s) => new Set(s.match(/[A-Za-z_$][\w$]*/g) || []);
+  const make = (L) => new Function(`var _r = async $ => {\n${L.join('\n')}\n}\n; return _r;`)();
+  // les instructions du premier niveau, avec ce que chacune écrit et lit
+  const parse = (fn) => { const t = String(fn), L = t.split('\n'), S = []; if (t.includes('`') || !/^async \(?\$\)? => \{$/.test(L[0]) || L[L.length - 1] !== '}') return null; for (let i = 1; i < L.length - 1; i++) if (/^ {2}[^\s})\]]/.test(L[i]) || !S.length) S.push(L[i]); else S[S.length - 1] += '\n' + L[i];
+    return S.map((s) => { const b = bare(s), d = /^ {2}(?:const|let|var)\s*[{[]([^}\]]*)[}\]]\s*=/.exec(b), f = /^ {2}(?:async )?function\s*(\w+)/.exec(b); return { s, b, f: f?.[1], r: words(b), w: new Set([...all(b, /([A-Za-z_]\w*)\s*(?:[-+*\/%]|\*\*|\|\||&&|\?\?)?=(?![=>])/g), ...all(b, /([A-Za-z_]\w*)\s*(?:\+\+|--)/g), ...all(b, /(?:\+\+|--)\s*([A-Za-z_]\w*)/g), ...all(b, /\$\.set\(\$\.(?:let|var|const)\.(\w+)/g), ...(d ? d[1].match(/\w+/g) || [] : []), ...(f ? [f[1]] : []), ...(/^ {2}(\w+)\./.test(b) && /^ {2}(\w+)\.\w+\s*=/.test(b) ? [/^ {2}(\w+)\./.exec(b)[1]] : [])]) }; }); };
+  // les noms qui peuvent contenir un tableau ou un dessin : une autre instruction pourrait les changer sans les écrire
+  const objects = (S) => { const O = new Set(), F = new Set(S.filter((q) => q.f && OBJ.test(q.b)).map((q) => q.f)); for (let n = -1; n !== O.size + F.size;) { n = O.size + F.size; for (const q of S) { if (q.f) { if (!F.has(q.f) && [...F].some((x) => q.r.has(x))) F.add(q.f); continue; } if (OBJ.test(q.b) || [...q.r].some((x) => O.has(x) || F.has(x))) for (const x of q.w) O.add(x); } } return O; };
+  // chart : le calcul donné à request.security pour un autre timeframe ou un autre marché n'y sert à rien, si la fonction ne touche à rien d'autre
+  const forChart = (fn) => { const S = parse(fn); if (!S) return fn; const O = objects(S), D = new Map(S.filter((q) => q.f).map((q) => [q.f, q])), pure = (n, seen = new Set()) => { if (seen.has(n)) return true; seen.add(n); const q = D.get(n); return !!q && !RISK.test(q.b) && !/(^|[^$])\$\.set\(\$\.|(^|[^$])\$\.(let|var|const)\.\w+\s*=(?!=)/.test(q.b) && !all(q.b, GLB).some((x) => O.has(x)) && [...q.r].every((x) => x === n || !D.has(x) || pure(x, seen)); };
+    let k = 0; const t = S.map((q) => q.s).join('\n'), out = t.replace(/request\.param\((\$\.call\((\w+), "_fn\w+"((?:, (?:[^()]|\$\.get\([^()]*\))*)?)\)), undefined, '(p\d+)'\)/g, (m, call, f, a, p) => { const z = new RegExp(`request\\.security\\((p\\d+), (p\\d+), ${p}\\b`).exec(t); if (!z || !pure(f) || (t.match(new RegExp(`\\b${p}\\b`, 'g')) || []).length !== 3) return m; k++; return `request.param($.__else(${z[1]}, ${z[2]}) ? NaN : ${call}, undefined, '${p}')`; }); return k ? make([out]) : fn; };
+  // autre timeframe : seulement les instructions dont dépend la valeur demandée (id)
+  const forOther = (fn, id) => { const S = parse(fn), e = `'${id}'`; if (!S || S.length < 3 || !(S[S.length - 1].r.has(id) || S[S.length - 1].s.includes(e)) || S.some((q) => q.f && q.s.includes(e))) return fn; const O = objects(S), keep = new Set([S.length - 1]), need = new Set(S[S.length - 1].r); S.forEach((q, i) => { if (SCRIPT.test(q.s)) { keep.add(i); for (const x of q.r) need.add(x); } });
+    for (let n = -1; n !== keep.size;) { n = keep.size; S.forEach((q, i) => { if (keep.has(i) || !([...q.w].some((x) => need.has(x)) || !q.f && [...q.r].some((x) => O.has(x) && need.has(x)))) return; keep.add(i); for (const x of q.r) need.add(x); }); } if (keep.size === S.length || [...keep].some((i) => !SCRIPT.test(S[i].s) && /\bstrategy\s*\./.test(S[i].b))) return fn; return make(S.filter((q, i) => keep.has(i)).map((q) => q.s)); };
+  // réglages du code (input.int, input.string…) : lus une fois au lieu d'une fois par bougie. input.source et input(close) changent à chaque bougie : on n'y touche pas
+  const once = (fn) => { const S = parse(fn); if (!S) return fn; const G = new Map(); S.forEach((q, i) => { const m = /^ {2}const (temp_\d+) = input\.(\w+)\(/.exec(q.b); if (m && /^(int|float|bool|string|color|time|timeframe|symbol|session|price|text_area|enum)$/.test(m[2])) G.set(i, m[1]); }); if (!G.size) return fn;
+    for (let i = S.length - 1; i >= 0; i--) { const m = /^ {2}const (p\d+) = input\.param\(/.exec(S[i].b); if (!m) continue; const U = new Set(); let own = true; S.forEach((q, j) => { if (j === i || !q.r.has(m[1])) return; if (G.has(j)) U.add(G.get(j)); else own = false; }); if (own && U.size === 1) G.set(i, [...U][0]); }
+    return make(S.map((q, i) => { const t = G.get(i); if (!t) return q.s; const m = /^( {2}const \w+ = )([^]*);$/.exec(q.s); return !m ? q.s : m[1].endsWith(t + ' = ') ? `${m[1]}'${t}' in $.__in ? $.__in.${t} : $.__keep('${t}', ${m[2]});` : `${m[1]}'${t}' in $.__in ? undefined : ${m[2]};`; })); };
+  const slims = new WeakMap(), ids = new WeakMap(), slim = (c, fn, other) => { if (!other) for (const [k, f] of Object.entries(c._ltfTruncatedBodies || {})) ids.set(f, k); let q = slims.get(fn); if (!q) { q = fn; try { q = !other ? forChart(fn) : ids.has(fn) ? forOther(fn, ids.get(fn)) : fn; q = once(q); } catch { /* code entier */ } slims.set(fn, q); } return q; };
+  // valeur d'un paramètre du moteur : [valeur, nom] ou série
+  const un = (x) => { if (Array.isArray(x) && x.length === 2 && typeof x[1] === 'string') x = x[0]; return x && typeof x === 'object' && typeof x.get === 'function' ? x.get(0) : x; };
+  const keep = (c) => { c.__in = {}; c.__keep = (k, v) => { if (['string', 'number', 'boolean'].includes(typeof v)) c.__in[k] = v; return v; }; };
+  // le même code garde sa traduction : le navigateur garde aussi ses optimisations d'un calcul à l'autre
+  const texts = new Map(), text = (P, s) => { let q = texts.get(s); if (q) texts.delete(s); else q = new P.Indicator(s); texts.set(s, q); if (texts.size > 6) texts.delete(texts.keys().next().value); return q; };
+  const speed = (c, sym, tf) => { const seen = {}, st = {}; c.__else = (a, b) => { const s = un(a), t = un(b), k = s + '|' + t; return seen[k] ??= (() => { const S = s === '' ? sym : MB.symbolOf(s), T = t === '' ? tf : MB.tfOf(t); return !!S && !!T && (S !== sym || T !== tf); })() ? 1 : 0; };
+    // bougie de l'autre timeframe : le moteur la cherche depuis le début à chaque fois ; ici on repart de la dernière trouvée
+    const rq = c.pine.request, real = rq?.security; if (typeof real !== 'function') return; const fast = async (...a) => { const id = Array.isArray(a[2]) && typeof a[2][1] === 'string' ? a[2][1] : null, z = id && st[id], v = a.map((x, i) => i === 2 ? 0 : un(x)); if (z && v.length === z.v.length && v.every((x, i) => x === z.v[i])) {
+      const O = z.d.openTime.data, C = z.d.closeTime.data, t = un(c.data.openTime), e = un(c.data.closeTime); let i = z.i; if (O[i] > t) i = 0; while (i + 1 < O.length && O[i + 1] <= t) i++; z.i = i; if (!(O[i] <= t)) return NaN; while (i > 0 && C[i - 1] > t) i--; if (!(t < C[i])) return NaN; if (!(z.on || (c.idx === c.length - 1 && e > Date.now()) || e >= C[i])) i--; if (i < 0) return NaN; const r = z.p[i]; return Array.isArray(r) ? [r] : r; }
+      const r = await real(...a); if (id && !z && c.cache) { const T = v[1] === '' ? tf : MB.tfOf(v[1]), K = Object.keys(c.cache).filter((k) => k.endsWith('_' + id)), q = K.length === 1 && c.cache[K[0]]; if (T && MB.tfMin(T) > MB.tfMin(tf) && q?.context?.params?.[id] && !v.slice(3).some((x) => x && typeof x === 'object') && v[3] !== true && v[3] !== 'gaps_on') st[id] = { v, i: 0, d: q.context.data, p: q.context.params[id], on: v[4] === true || v[4] === 'lookahead_on' }; } return r; };
+    try { Object.defineProperty(rq, 'security', { value: fast, configurable: true, writable: true }); } catch { /* moteur figé */ } };
+
   // ordres de sortie notés au passage, pour connaître le SL de chaque trade d'une strategy()
   class Orders extends Array {
     push(...o) { for (const x of o) if (x && (x.category === 'exit' || x.from_entry !== undefined) && (x.stop != null || x.loss != null || x.limit != null || x.profit != null)) Orders.log?.push([x.from_entry ?? '', x.bar, x.stop, x.loss, x.limit, x.profit]); return super.push(...o); }
@@ -55,7 +87,8 @@
           };
           try { Object.defineProperty(str, 'tostring', { value: two, configurable: true, writable: true }); str.__mb = true; } catch { /* moteur figé : on garde l'original */ }
         }
-        if (!this._isSecondaryContext) {
+        if (PineTS.__hooks.slim) keep(c); if (!this._isSecondaryContext) {
+          if (PineTS.__hooks.slim) speed(c, PineTS.__hooks.sym, PineTS.__hooks.tf);
           let st = c.strategy;
           Object.defineProperty(c, 'strategy', { configurable: true, enumerable: true, get: () => st, set(v) {
             st = v;
@@ -65,7 +98,7 @@
         return c;
       };
       PineTS.prototype._executeIterations = async function (c, fn, a, b) {
-        if (this._isSecondaryContext) return exec.call(this, c, fn, a, b);
+        PineTS.__hooks.go ??= Date.now(); if (PineTS.__hooks.slim) fn = slim(c, fn, this._isSecondaryContext); if (this._isSecondaryContext) return exec.call(this, c, fn, a, b);
         for (let i = a; i < b; i += 1500) { const e = Math.min(b, i + 1500); await exec.call(this, c, fn, i, e); await PineTS.__hooks.step?.(e); }
       };
       PineTS.prototype.__mb = true;
@@ -80,14 +113,14 @@
   MB.mergeParts = (L) => { const by = new Map(); for (const t of L) { const k = [t.entry_bar_index, t.entry_id, Math.sign(t.size), t.entry_price].join('|'), q = by.get(k); if (q) q.push(t); else by.set(k, [t]); } return [...by.values()].map((P) => { if (P.length === 1) return P[0]; const s = P.reduce((a, t) => a + Math.abs(t.size), 0), end = P.reduce((a, t) => (t.exit_bar_index ?? Infinity) >= (a.exit_bar_index ?? Infinity) ? t : a), open = P.some((t) => t.exit_price == null); return { ...end, size: Math.sign(end.size) * s, exit_price: open ? null : P.reduce((a, t) => a + t.exit_price * Math.abs(t.size), 0) / s, exit_time: open ? null : end.exit_time, exit_bar_index: open ? undefined : end.exit_bar_index, exit_id: P.every((t) => t.exit_id === end.exit_id) ? end.exit_id : 'partiel', parts: P }; }); };
 
   // Fait tourner le code sur [warm, to] et garde ce qui se passe dans [from, end[
-  MB.runPine = async (PineTS, code, { sym, tf, get, warm, from, end, to, now, step, draw, inputs, raw }) => {
+  MB.runPine = async (PineTS, code, { sym, tf, get, warm, from, end, to, now, step, draw, inputs, raw, slim: sl = true }) => {
     const errs = [];
-    patch(PineTS, { now: now * 6e4, step });
+    patch(PineTS, { now: now * 6e4, step, sym, tf, slim: sl });
     Orders.log = [];
     const pt = new PineTS(MB.provider(get, sym, warm, to), 'MEZ:' + sym, tf, undefined, warm * 6e4, to * 6e4);
     pt.setAlertMode('all');
-    const src = code;
-    const ctx = await pt.run(inputs && PineTS.Indicator ? new PineTS.Indicator(src, inputs) : src);
+    const src = code, I = PineTS.Indicator || g.PineTSLib?.Indicator;
+    const ctx = await pt.run(inputs && PineTS.Indicator ? new PineTS.Indicator(src, inputs) : sl && I && typeof src === 'string' ? text({ Indicator: I }, src) : src);
     const B = ctx.marketData, n = B.length, T = new Float64Array(n);
     for (let i = 0; i < n; i++) T[i] = B[i].openTime / 6e4;
     const i0 = MB.find(T, from), i1 = MB.find(T, end), isStrat = !!ctx.strategy;
