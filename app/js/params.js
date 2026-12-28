@@ -9,7 +9,13 @@
   MB.pineTools = { mask, close, split };
   const lit = (t) => { t = t.trim(); if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return +t; if (t === 'true') return true; if (t === 'false') return false; const q = /^(["'])([\s\S]*)\1$/.exec(t); return q ? q[2].replace(/\\(["'\\])/g, '$1') : undefined; };
   const TYPES = { int: 'int', float: 'float', price: 'float', bool: 'bool', string: 'string', session: 'string', timeframe: 'string', symbol: 'string', text_area: 'string', source: 'source', color: 'color', time: 'time', enum: 'enum' };
-  MB.params = (src) => {
+  // couleurs écrites dans le code : color.red, #FF0000, color.new(…, 80), color.rgb(…). Rend [couleur, transparence ou null]
+  const COL = { aqua: '#00bcd4', black: '#363a45', blue: '#2962ff', fuchsia: '#e040fb', gray: '#787b86', green: '#4caf50', lime: '#00e676', maroon: '#880e4f', navy: '#311b92', olive: '#808000', orange: '#ff9800', purple: '#9c27b0', red: '#f23645', silver: '#b2b5be', teal: '#089981', white: '#ffffff', yellow: '#fdd835' };
+  const color = (t) => { t = t.trim(); let r; if ((r = /^color\.(\w+)$/.exec(t)) && COL[r[1]]) return [COL[r[1]], null]; if ((r = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(t))) return ['#' + r[1].toLowerCase(), r[2] ? Math.round(100 - parseInt(r[2], 16) / 2.55) : null]; if ((r = /^color\.new\(\s*(color\.\w+|#[0-9a-f]{6})\s*,\s*(?:transp\s*=\s*)?(\d+(?:\.\d+)?)\s*\)$/i.exec(t))) { const c = color(r[1]); return c && [c[0], +r[2]]; } if ((r = /^color\.rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*(\d+(?:\.\d+)?)\s*)?\)$/.exec(t))) return ['#' + [1, 2, 3].map((k) => Math.min(255, +r[k]).toString(16).padStart(2, '0')).join(''), r[4] ? +r[4] : null]; return null; };
+  // marché ou timeframe : une liste à choisir. La valeur écrite par le code reste la même tant qu'on n'y touche pas
+  const pick = (val, L, of, own) => { const k = val === '' ? '' : of(val), o = L.map(([v, n]) => v === k ? [val, n] : [v, n]); if (!o.some((q) => q[0] === val)) o.unshift([val, val === '' ? own : val]); return o; };
+  // all : avec les couleurs (réglages du chart). Le Labo n'en a pas besoin
+  MB.params = (src, all) => {
     const m = mask(src), out = [], strs = {}; let r;
     for (const q of src.matchAll(/^\s*(?:(?:var|const|string)\s+)*([A-Za-z_]\w*)\s*=\s*("[^"\n]*"|'[^'\n]*')\s*(?:\/\/.*)?$/gm)) strs[q[1]] = lit(q[2]);
     const re = /(^|\n)[ \t]*(?:(?:var|varip|const|simple|input|int|float|bool|string|color)\s+)*([A-Za-z_]\w*)\s*=\s*input(?:\.(\w+))?\s*\(/g, seen = new Set();
@@ -20,8 +26,10 @@
       const val = lit(src.slice(a, b)), T = (x) => { if (!x) return undefined; const t = src.slice(x[0], x[1]).trim(), v = lit(t); return v !== undefined ? v : strs[t]; };
       let type = TYPES[r[3]] || (typeof val === 'number' ? (Number.isInteger(val) && !/\./.test(src.slice(a, b)) ? 'int' : 'float') : typeof val === 'boolean' ? 'bool' : typeof val === 'string' ? 'string' : 'source');
       const op = named.options || (r[3] && r[3] !== 'bool' && pos[2] && m.slice(...pos[2]).trim()[0] === '[' ? pos[2] : null), opts = op ? split(m, m.indexOf('[', op[0]) + 1, m.lastIndexOf(']', op[1])).map((x) => lit(src.slice(...x))).filter((x) => x !== undefined) : null;
+      if (all && (r[3] === 'color' || !r[3]) && val === undefined && !seen.has(r[2])) { const c = color(src.slice(a, b)); if (c) { seen.add(r[2]); out.push({ id: r[2], k: 'input', type: 'color', val: c[0], tr: c[1], a, b, label: T(named.title || pos[1]) ?? r[2], group: T(named.group) || '', options: null, line: src.slice(0, a).split('\n').length }); continue; } }
+      const LS = opts?.length || typeof val !== 'string' ? null : r[3] === 'symbol' ? pick(val, Object.keys(MB.MARKETS).map((k) => [k, k]), MB.symbolOf, 'Celui du chart') : r[3] === 'timeframe' ? pick(val, MB.TFS, MB.tfOf, 'Celui du chart') : null;
       if (val === undefined || type === 'source' || type === 'color' || type === 'time' || type === 'enum' || seen.has(r[2])) continue; seen.add(r[2]);
-      out.push({ id: r[2], k: 'input', type, val, a, b, label: T(named.title || pos[1]) ?? r[2], group: T(named.group) || '', options: opts?.length ? opts : null, min: T(named.minval), max: T(named.maxval), step: T(named.step), line: src.slice(0, a).split('\n').length });
+      out.push({ id: r[2], k: 'input', type, val, a, b, label: T(named.title || pos[1]) ?? r[2], group: T(named.group) || '', options: opts?.length ? opts : LS ? LS.map((q) => q[0]) : null, ...(LS ? { names: LS.map((q) => q[1]) } : {}), min: T(named.minval), max: T(named.maxval), step: T(named.step), line: src.slice(0, a).split('\n').length });
     }
     // sans input : les nombres écrits dans le code
     if (!out.some((p) => p.type === 'int' || p.type === 'float')) {
@@ -35,8 +43,8 @@
     }
     return out;
   };
-  const show = (p, v) => p.type === 'string' ? '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"' : p.type === 'bool' ? String(!!v) : p.type === 'float' && Number.isInteger(+v) ? (+v).toFixed(1) : String(+(+v).toPrecision(10));
-  MB.setParams = (src, vals) => { const P = MB.params(src).filter((p) => vals[p.id] !== undefined && vals[p.id] !== p.val).sort((x, y) => y.a - x.a); for (const p of P) src = src.slice(0, p.a) + show(p, vals[p.id]) + src.slice(p.b); return src; };
+  const show = (p, v) => p.type === 'color' ? p.tr == null ? v : `color.new(${v}, ${p.tr})` : p.type === 'string' ? '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"' : p.type === 'bool' ? String(!!v) : p.type === 'float' && Number.isInteger(+v) ? (+v).toFixed(1) : String(+(+v).toPrecision(10));
+  MB.setParams = (src, vals) => { const P = MB.params(src, true).filter((p) => vals[p.id] !== undefined && vals[p.id] !== p.val).sort((x, y) => y.a - x.a); for (const p of P) src = src.slice(0, p.a) + show(p, vals[p.id]) + src.slice(p.b); return src; };
   // réglages d'affichage, de compte ou de frais : ils ne changent pas les signaux
   const DECO = /couleur|colou?r|taille|texte|text|size|table|tableau|dashboard|position|afficher|affich|montrer|show|display|label|étiquette|width|épais|transp|compte|account|capital|spread|slippage|commission|swap|\$|\blots?\b|risque par trade|risk|date|fuseau|timezone|derniers jours|alert|webhook|symbole|symbol|langue|theme|thème|point pour/i;
   const MAIN = /\brr\b|take|\btp\b|\bsl\b|stop|ema|sma|\bma\b|rsi|atr|longueur|length|period|période|seuil|min|max|marge|buffer|filtre|heure|début|fin|session|distance|force|lookback|swing/i;

@@ -47,7 +47,7 @@
       this.auto = true; this.idx(); this.draw();
     }
     view(d) { this.d = this.shape(d); if (this.raw) this.idx(); this.draw(); } // replay : les mêmes bougies, coupées à l'heure du replay
-    follow() { const n = this.d.t.length, v = this.pw / this.bw; const r = (this.room || 0) / this.bw; if (n > this.right - Math.max(v * .06, r) || n < this.right - v * .95) this.right = n + Math.max(v * .12, r); }
+    follow(back) { const n = this.d.t.length, v = this.pw / this.bw; const r = (this.room || 0) / this.bw; if (n > this.right - Math.max(v * .06, r) || n < this.right - v * (back ? .55 : .95)) this.right = n + Math.max(v * .12, r); }
     end() { if (this.d) { this.right = this.d.t.length + Math.max(Math.min(12, this.pw / this.bw * .12), (this.room || 0) / this.bw); this.draw(); } }
     get pw() { return Math.max(50, (this.W || 300) - this.axW); }
     setOverlay(o) { this.ov = o; this.idx(); this.draw(); }

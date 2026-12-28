@@ -184,6 +184,25 @@
       if (p.bk) { const K = B.filter((q) => q.e != null).sort((a, b) => a.e - b.e).map((q) => hold(w, x, { i: q.e, c: q.e, d: -q.d, t: q.t, b: q.b })).filter((q) => q.e == null); for (const d of [1, -1]) for (const q of last(K.filter((r) => r.d === d), p.max)) put(q, d > 0 ? p.ub : p.db, 'Breaker'); } return o;
     }
   });
+  // SMT : un marché fait un nouveau sommet (ou un nouveau creux) et l'autre non. x.mate = bougies de l'autre marché, même timeframe. On part des sommets des deux marchés, sur leurs bougies communes : les deux charts montrent donc les mêmes SMT
+  const PAIR = { US100: 'SP500', SP500: 'US100', EURUSD: 'GBPUSD', GBPUSD: 'EURUSD', USDCAD: 'USDCHF', USDCHF: 'USDCAD', XAUUSD: 'EURUSD', GBPJPY: 'GBPUSD', BTCUSD: 'US100' };
+  X.pair = PAIR;
+  X.smt = (w, m, nc, len, max, first) => { // rend [{ up, a: [bougie, bougie], b: …, k: bougie où on le sait }] ; a = ce chart, b = l'autre marché
+    const J = [], K = []; for (let i = 0, j = nc ? MB.find(m.t, w.t[0] - 1) : 0; i < nc && j < m.t.length; i++) { while (j < m.t.length && m.t[j] < w.t[i]) j++; if (m.t[j] === w.t[i]) { J.push(i); K.push(j); } }
+    const n = J.length, S = [[w, J], [m, K]].map(([d, I]) => ({ t: I, h: Float64Array.from(I, (i) => d.h[i]), l: Float64Array.from(I, (i) => d.l[i]) })), r = Math.min(2, len), E = [], order = first ? [0, 1] : [1, 0];
+    for (const up of [true, false]) { const f = up ? 'h' : 'l', g = up ? 1 : -1, L = [], best = (v, c) => { let b = c; for (let i = Math.max(0, c - r); i <= Math.min(n - 1, c + r); i++) if ((v[i] - v[b]) * g > 0) b = i; return b; };
+      for (const s of order) { const P = M.piv(S[s], n, len)[f], v = S[s][f], u = S[1 - s][f]; let p = -1; for (let i = 0; i < n; i++) { const q = P[i]; if (q < 0) continue; if (p >= 0 && q - p <= max) { const a = best(u, p), b = best(u, q); if ((v[q] - v[p]) * (u[b] - u[a]) < 0 && b > a) L.push({ up, k: i, q, s: s ? [[a, b], [p, q]] : [[p, q], [a, b]] }); } p = q; } }
+      L.sort((x, y) => x.q - y.q); let z = null; for (const e of L) { if (z && e.q - z.q <= len) continue; z = e; E.push({ up, k: J[e.k], a: e.s[0].map((i) => J[i]), b: e.s[1].map((i) => K[i]) }); } }
+    return E;
+  };
+  add('smt', 'SMT (divergence entre deux marchés)', 'ict', 'Un marché fait un nouveau sommet ou un nouveau creux, et l’autre ne suit pas : US100 et SP500, EURUSD et GBPUSD… Mets les deux marchés côte à côte pour voir la ligne sur chacun.', {
+    q: 'smt divergence smart money technique correlation nq es us100 sp500 nasdaq', sh: (p) => 'SMT ' + p.sym, dv: (s) => ({ sym: PAIR[s] || 'SP500' }), warm: () => 600, mate: (p, s) => p.sym === s ? PAIR[s] : p.sym,
+    in: [['sym', 'Autre marché', 's', 'SP500', Object.keys(MB.MARKETS).map((k) => [k, k])], ['len', 'Bougies de chaque côté du sommet', 'n', 3, { min: 1, max: 50 }], ['max', 'Bougies au plus entre les deux', 'n', 60, { min: 3, max: 500 }], ['hi', 'Sur les sommets (baissier)', 'b', true], ['lo', 'Sur les creux (haussier)', 'b', true]], st: [['dn', 'Sur les sommets', 'c', C.dn], ['up', 'Sur les creux', 'c', C.up], W(2), D(), LB],
+    calc(w, x, p) {
+      const o = { sg: [] }, s = X.by.smt.mate(p, x.sym); if (!x.mate) return { ...o, msg: x.wait || 'attend ' + s }; if (!x.mate.t.length) return o;
+      for (const e of X.smt(w, x.mate, x.nc, p.len, p.max, x.sym < s)) if (e.up ? p.hi : p.lo) { const [i, j] = e.a, v = e.up ? w.h : w.l; if (j > i) o.sg.push({ i, j, y: v[i], y2: v[j], c: e.up ? p.dn : p.up, w: p.w, d: p.d, s: p.lb ? 'SMT' : '', sp: 'm', up: e.up, ci: e.k }); } return o;
+    }
+  });
   add('liq', 'Liquidité et sweeps', 'smc', 'Les sommets et creux pas encore pris (BSL, SSL), et les mèches qui viennent les prendre puis rejettent.', {
     q: 'liquidity sweep grab bsl ssl buy side sell side stop hunt turtle soup liquidite', sh: () => 'Liquidité', in: [['len', 'Taille des swings', 'n', 8, { min: 2, max: 100 }], ['on', 'Niveaux pas encore pris', 'b', true], ['max', 'Combien de chaque côté', 'n', 4, { min: 1, max: 50 }], ['sw', 'Montrer les sweeps', 'b', true], ['old', 'Montrer aussi les niveaux cassés', 'b', false]], st: [['up', 'Au-dessus (BSL)', 'c', C.dn], ['dn', 'En dessous (SSL)', 'c', C.up], W(1), D(2), LB],
     calc(w, x, p) {

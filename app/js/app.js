@@ -159,6 +159,7 @@
     if ((r = /Undeclared identifier "([^"]+)"/.exec(m))) return `Le code utilise « ${r[1]} » mais ce nom n’existe pas dans le code, ou le moteur ne le connaît pas.`;
     if ((r = /Unexpected (?:token|character|indent)?(.*?) at (\d+):(\d+)/.exec(m))) return `Erreur d’écriture dans le code, vers la ligne ${r[2]}, colonne ${r[3]}. Vérifie que le code est copié en entier.\n\nDétail : ${m}`;
     if (/arrêté/.test(m)) return '';
+    if ((r = /Ton code demande le (?:marché|timeframe) .*/.exec(m))) return r[0].replace(/'/g, '’') + (/le marché/.test(m) ? ` Marchés possibles : ${Object.keys(MB.MARKETS).join(', ')}.` : '');
     return `Le moteur n’arrive pas à lire ce code.\n\nDétail : ${m}`;
   }
 
@@ -343,7 +344,7 @@ ${c.sl === 'none' ? '' : [['be', 'Break-even', [[0, 'Non'], [1, 'à 1R'], [1.5, 
 <div class="f"><label for="mEx">Sortie demandée par le code</label><select id="mEx" data-m="ex"><option value="">Non</option>${ev.filter(([, e]) => e.side === 0).map(([k, e]) => `<option value="${esc(k)}"${k === c.ex ? ' selected' : ''}>${esc(e.label)}</option>`).join('')}</select></div>
 <div class="f"><label for="mFl">Fermer au signal inverse</label><select id="mFl" data-m="flip"><option value="">Non</option><option value="1"${c.flip ? ' selected' : ''}>Oui</option></select></div></div><button type="button" class="b line" data-auto style="margin-top:12px">Remettre le choix automatique</button>`;
   }
-  const gotoTrade = (i) => { const t = R?.sim?.trades[i]; if (!t) return; if (R.kind !== 'replay') App.live?.stop(true); if (app.dataset.page !== 'chart') page('chart'); if (phone() && sheet === 2) { sheet = 1; place(); } if (R.kind === 'replay') { if (t.sym && t.sym !== S.sym) { setSym(t.sym, S.tf); App.loaded().then(() => setTimeout(() => { const j = chart.trades.find((q) => q.nk === t.nk); if (j) { chart.sel = j; chart.goTo(j.t0, j.t1); legendTrade(j); } }, 60)); return; } sel = i; chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); return; } sel = i; if (S.sym !== R.sym || S.tf !== R.tf) setSym(R.sym, R.tf); const f = () => { if (!bars) return setTimeout(f, 120); if (t.t0 < bars.t[0] && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t.t0 - 20000); return loadBars(true).then(f); } chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); }; f(); };
+  const gotoTrade = (i) => { const t = R?.sim?.trades[i]; if (!t) return; if (R.kind !== 'replay') App.live?.stop(true); if (app.dataset.page !== 'chart') page('chart'); if (phone() && sheet === 2) { sheet = 1; place(); } if (R.kind === 'replay') { if (t.sym && t.sym !== S.sym) { App.toSym(t.sym); App.loaded().then(() => setTimeout(() => { const j = chart.trades.find((q) => q.nk === t.nk); if (j) { chart.sel = j; chart.goTo(j.t0, j.t1); legendTrade(j); } }, 60)); return; } sel = i; chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); return; } sel = i; if (S.sym !== R.sym || S.tf !== R.tf) App.toSym(R.sym, R.tf); const f = () => { if (!bars) return setTimeout(f, 120); if (t.t0 < bars.t[0] && +S.tf < 5) { barsFrom = Math.max(info(S.sym).from, t.t0 - 20000); return loadBars(true).then(f); } chart.sel = t; chart.goTo(t.t0, t.t1); legendTrade(t); markRow(); }; f(); };
 
   // ---- actions
   document.addEventListener('click', (e) => {

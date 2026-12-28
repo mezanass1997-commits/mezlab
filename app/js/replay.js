@@ -21,7 +21,7 @@
     show(T, follow) {
       this.restore(); const F = this.F, i = this.idx(T);
       if (T < this.end(i)) { const B = this.B, a = MB.find(B.t, F.t[i]), z = MB.find(B.t, T); if (z > a) { let h = -Infinity, l = Infinity, v = 0; for (let k = a; k < z; k++) { if (B.h[k] > h) h = B.h[k]; if (B.l[k] < l) l = B.l[k]; if (B.v) v += B.v[k]; } this.old = { i, h: F.h[i], l: F.l[i], c: F.c[i], v: F.v?.[i] }; F.h[i] = h; F.l[i] = l; F.c[i] = B.c[z - 1]; if (F.v) F.v[i] = v; } }
-      const n = i + 1, d = { step: F.step }; for (const k of ['t', 'o', 'h', 'l', 'c', 'v']) if (F[k]) d[k] = F[k].subarray(0, n); this.c.cut = T; this.c.view(d); if (follow) this.c.follow(); return i;
+      const n = i + 1, d = { step: F.step }; for (const k of ['t', 'o', 'h', 'l', 'c', 'v']) if (F[k]) d[k] = F[k].subarray(0, n); this.c.cut = T; this.c.view(d); if (follow) this.c.follow(follow === 'b'); return i;
     }
     leave() { this.restore(); this.c.cut = null; if (this.F) this.c.view(this.F); }
   }
@@ -49,7 +49,12 @@
     X.b.swapOf = (p, t) => MB.swapOf(p.sym, p.d, p.e, p.t0, t, App.swapOf(p.sym));
     if (ses) { for (const q of [...X.b.trades, ...X.b.pos, ...X.b.orders]) q.sym ||= X.main; for (const t of X.b.trades) if (t.tp == null) t.tp = NaN; }
     X.prev = App.R?.kind ? null : App.R; for (const c of [chart, ...G.L.map((q) => q.c)]) { c.wait = true; c.draw(true); } X.on = true; App.app.dataset.replay = '1'; App.tab = 'acc'; chart.hideDate = X.hide; chart.sel = null; App.legendTrade(null); if (App.app.dataset.page !== 'chart') App.page('chart');
-    await V.load(App.bars, S.sym, S.tf, T); X.T = T; for (const q of used()) await feed(q, T).catch(() => {}); setSp(); result(); App.overlay(); await go(T, true, true); chart.wait = false; chart.bw = Math.max(chart.bw, phone() ? 6 : 7); chart.right = chart.d.t.length + chart.pw / chart.bw * .18; chart.auto = true; chart.draw(); await two.sync(); ui(); if (X.keep) save(true); App.replayOn?.(true);
+    await V.load(App.bars, S.sym, S.tf, T); X.T = T; for (const q of used()) await feed(q, T).catch(() => {}); setSp(); result(); App.overlay(); await go(T, true, true); chart.wait = false; chart.bw = Math.max(chart.bw, phone() ? 6 : 7); chart.right = chart.d.t.length + chart.pw / chart.bw * .18; chart.auto = true; chart.draw(); if (!ses && X.syms.length > 1) several(X.syms, tf); await two.sync(); ui(); if (X.keep) save(true); App.replayOn?.(true);
+  }
+  // une session sur plusieurs marchés : un chart pour chacun (4 au plus sur PC, 2 au téléphone), sauf s'ils sont déjà tous à l'écran
+  function several(L, tf) {
+    const g = S.grid, W = [S.sym, ...L.filter((s) => s !== S.sym)].slice(0, phone() ? 2 : 4); if (W.length < 2 || W.every((s) => g.cells.some((c, i) => (i === g.act ? S.sym : c.sym) === s))) return;
+    const old = g.cells.filter((_, i) => i !== g.act), C = [ctx(), ...W.slice(1).map((s) => { const o = old.find((c) => c.sym === s); return { sym: s, tf, ins: o?.ins || [], ids: o?.ids || [], off: o?.off || [] }; })]; S.grid = { ...g, act: 0, cells: C, more: [], sync: { ...g.sync, sym: false } }; G.pick({ 2: turned('r2') ? 'r1,1' : 'r2', 3: 'r3', 4: 'r2,2' }[W.length]); App.gridIcon?.();
   }
   X.start = start;
   function stop(quiet) {
@@ -84,7 +89,7 @@
   function result() { const on = (q) => q.sym === S.sym; App.R = X.run({ name: X.name, sym: X.main, tf: S.tf, t0: X.t0, T: X.T, b: X.b }, X.id); chart.trades = App.R.sim.trades.filter(on); App.sel = -1; chart.soft = [...X.b.pos.filter(on).flatMap((p) => [p.e, p.sl, p.tp]), ...X.b.orders.filter(on).flatMap((o) => [o.price, o.sl, o.tp])].filter(Number.isFinite); App.chip(); if (App.resOn()) App.render(); chart.draw(); }
 
   // ---- le temps
-  let busy = false; const refresh = (follow) => { V.show(X.T, follow); two.show(); App.legend(chart.d.t.length - 1, chart.d); App.ind.sync(); App.panel?.('t'); App.ixAlerts?.(); };
+  let busy = false; const refresh = (follow) => { V.show(X.T, follow); two.show(); App.legend(chart.d.t.length - 1, chart.d); App.ind.sync(); App.clock?.(); App.panel?.('t'); App.ixAlerts?.(); };
   const say = (e) => { const s = e.sym && X.syms.length > 1 ? e.sym + ', ' : e.t?.sym && X.syms.length > 1 ? e.t.sym + ', ' : ''; if (e.k === 'open') toast(`${s}${side(e.d)} ${NAMES[e.type]} rempli à ${fs(e.sym || S.sym, e.e)}.`); if (e.k === 'close') toast(`${s}${e.t.how === 'TP' ? 'TP touché' : e.t.how === 'BE' ? 'Sortie au break-even' : e.t.how === 'SL' ? 'SL touché' : e.t.how === 'trailing' ? 'Trailing stop touché' : 'Trade fermé'} : ${sg(e.t.r, 2, 'R') || '0R'}, ${sg(e.t.usd, 0, ' $') || '0 $'}.`); if (e.k === 'be') toast('SL remonté à l’entrée.'); if (e.k === 'pt') toast(`TP partiel : ${nb((e.q || .5) * 100)} % fermés à ${sg(e.r, 2, 'R')}.`); };
   // avance ou recule jusqu'à T. until(événement) = true : on s'arrête à cette bougie. Retourne true si l'événement est arrivé
   async function go(T, follow, quiet, until) {
@@ -103,7 +108,7 @@
         if (hit) break;
       }
     } else if (T < X.T) ch = X.b.rewind(T);
-    X.T = T; setSp(); refresh(follow !== false);
+    const bk = T < X.T; X.T = T; setSp(); refresh(follow !== false && (bk ? 'b' : true)); // b : en reculant, le chart ne se vide pas
     for (const e of ev) say(e); for (const e of ev) App.onTrade?.(e);
     if (ev.length || ch) { result(); save(); } else if (App.tab === 'acc' && App.resOn()) App.render(); App.chip(); if (X.draft) preview(); if (T >= stop) { pause(); toast(T >= m.to ? 'Fin des données.' : `Fin de la session « ${X.name} ». Regarde ta performance dans Analyse.`, 7000); }
     return hit;
@@ -213,7 +218,10 @@
   G.show = () => { if (!X.on) return; for (const q of G.L) { if (!q.F || q.busy || q.v.F !== q.F || !q.v.B) continue; if (X.T > q.to - 60 * tfMin(q.tf) && q.to <= info(q.sym).to || X.T < q.from + 200 * tfMin(q.tf) && q.from > info(q.sym).from) { fill(q); continue; } const fine = +q.tf < 5 || stepMin() < 5 || X.T % 5 ? '1' : '5'; if (q.v.fine !== fine) { q.v.fine = fine; q.v.B = null; } if (q.v.need(X.T)) { if (q.c.cut > X.T) { q.c.d = null; q.c.msg = 'Chargement…'; q.c.draw(); } if (!q.wait) { q.wait = true; q.v.base(X.T).then(() => { q.wait = false; G.show(); }); } continue; } q.v.show(X.T, true); if (S.grid.sync.time) link(chart, q.c); } };
   G.active = (i) => { if (i === S.grid.act || i < 0) return; const g = S.grid, old = g.act, to = { ...cell(i) }, q = G.L.find((z) => z.i === i), lv = App.live?.on && !X.on; g.cells[old] = { ...ctx(), vw: eye(chart) }; if (q) g.cells[i].vw = eye(q.c); g.act = i; if (q) q.i = old;
     if (!g.ix) { S.ins = to.ins || []; S.ind = { ...S.ind, ids: to.ids || [], off: to.off || [] }; } /* chaque chart garde ses indicateurs */ if (lv) for (const z of [g.cells[old], to]) if (MB.LIVE[z.sym]) App.live.hold(z.sym, z.tf).catch(() => { }); App.ixLegend?.(true); const t = chart.d && g.sync.time && !X.on ? chart.timeAt(chart.right) : null; G.back = t; if (to.sym === S.sym && to.tf === S.tf) { App.saveSet(); App.ind?.apply(); G.sync(); } else { App.setSym(to.sym, to.tf); App.saveSet(); if (X.on) G.sync(); } };
-  G.pick = (id) => { const g = S.grid, n0 = sizeOf(g.id); G.max = false; S.grid = { ...g, id }; App.gridFix(); void n0; sortCodes(); App.saveSet(); G.sync(); };
+  // montrer un marché : si un autre chart l'a déjà, on y va, au lieu de l'afficher deux fois
+  App.toSym = (sym, tf) => { const g = S.grid, i = S.sym === sym ? -1 : g.cells.findIndex((c, k) => k !== g.act && c.sym === sym); if (i >= 0) G.active(i); if (S.sym !== sym || (tf && S.tf !== tf)) App.setSym(sym, tf || S.tf); };
+  G.pick = (id) => { const g = S.grid, n0 = sizeOf(g.id); G.max = false; S.grid = { ...g, id }; App.gridFix(); { const C = S.grid.cells, a = S.grid.act, sy = (c, i) => i === a ? S.sym : c.sym, tf = (c, i) => i === a ? S.tf : c.tf; C.forEach((c, i) => { // un chart de plus, pareil qu'un autre, ne sert à rien : on met le marché qui va avec (US100 et SP500…)
+    if (i < n0 || i === a || S.grid.sync.sym || !C.some((z, k) => k < i && sy(z, k) === c.sym && tf(z, k) === c.tf)) return; const has = new Set(C.filter((_, k) => k !== i).map((z) => sy(z, C.indexOf(z)))), s = [MB.ix.pair[S.sym], ...Object.keys(MB.MARKETS)].find((k) => k && !has.has(k)); if (s) Object.assign(c, { sym: s, ins: [], ids: [], off: [], vw: undefined }); }); } sortCodes(); App.saveSet(); G.sync(); if (X.on && chart.d) { const n = chart.d.t.length, v = chart.pw / chart.bw; if (chart.right - n > v * .35) { chart.right = n + v * .18; chart.draw(); App.linked?.(); } } }; // charts plus étroits : pas la moitié vide
   for (const ev of ['pointerdown', 'wheel']) $('chart').addEventListener(ev, () => { G.lead = chart; }, { capture: true, passive: true });
   let linking = false; function link(a, b) { if (linking || a === b || !a?.d || !b?.d || !b.W || !b.d.t.length || !a.d.t.length) return; linking = true; const n = a.d.t.length, i = Math.min(n - 1, Math.floor(a.right)), k = a.right - i, r = b.indexOf(a.timeAt(Math.max(0, i))) + (a.tf === b.tf || a.right <= n ? k : k * a.bw / b.bw); if (Math.abs(r - b.right) > .02 || (a.tf === b.tf && a.bw !== b.bw)) { b.right = r; if (a.tf === b.tf) b.bw = a.bw; b.draw(); } linking = false; }
   let lf = 0; const spread = (c) => { if (!S.grid?.sync.time || lf || !G.L.length) return; lf = requestAnimationFrame(() => { lf = 0; for (const b of [chart, ...G.L.map((q) => q.c)]) link(c, b); if (!X.on) { const t = chart.d ? chart.timeAt(Math.min(chart.d.t.length - 1, chart.right)) : null; for (const q of G.L) if (t != null && q.F && !q.busy && (t < q.from + 300 * tfMin(q.tf) && q.from > info(q.sym).from || t > q.to && q.to <= info(q.sym).to)) fill(q); } }); };

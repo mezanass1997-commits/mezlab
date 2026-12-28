@@ -4,9 +4,9 @@
   const MB = g.MB = g.MB || {};
   // jour = heure (New York) où commence la journée du marché ; null = UTC (Bitcoin)
   MB.MARKETS = {
-    US100: { n: 'Nasdaq 100', day: 18, dec: 1, spread: 1.5, type: 'cfd', cur: 'USD', alias: /^(US100|USTEC|NAS100|NASDAQ|NDX|NSXUSD|NQ|MNQ|USATECH)/ },
-    SP500: { n: 'S&P 500', day: 18, dec: 1, spread: .5, type: 'cfd', cur: 'USD', alias: /^(SP500|SPX|US500|SP ?500|ES\d?!?$|MES|USA500)/ },
-    XAUUSD: { n: 'Gold', day: 18, dec: 2, spread: .3, type: 'cfd', cur: 'USD', alias: /^(XAUUSD|GOLD|GC\d?!?$|MGC)/ },
+    US100: { n: 'Nasdaq 100', day: 18, dec: 1, spread: 1.5, type: 'cfd', cur: 'USD', alias: /^(US100|USTEC|NAS100|NASDAQ|NDX|NDQ|NSXUSD|NQ|MNQ|USATECH)/ },
+    SP500: { n: 'S&P 500', day: 18, dec: 1, spread: .5, type: 'cfd', cur: 'USD', alias: /^(SP500|SPX|US500|SP ?500|ES(\d?!?|[HMUZ]\d{1,4})$|MES|USA500)/ },
+    XAUUSD: { n: 'Gold', day: 18, dec: 2, spread: .3, type: 'cfd', cur: 'USD', alias: /^(XAUUSD|GOLD|GC(\d?!?|[GJMQVZ]\d{1,4})$|MGC)/ },
     BTCUSD: { n: 'Bitcoin', day: null, dec: 1, spread: 10, type: 'crypto', cur: 'USD', alias: /^(BTC|XBT)/ },
     EURUSD: { n: 'Euro / Dollar', day: 17, dec: 5, spread: .0001, type: 'forex', cur: 'USD', alias: /^EURUSD/ },
     GBPUSD: { n: 'Livre / Dollar', day: 17, dec: 5, spread: .00012, type: 'forex', cur: 'USD', alias: /^GBPUSD/ },
