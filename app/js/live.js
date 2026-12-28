@@ -47,7 +47,8 @@
     if (!chart.cross) App.legend(chart.d.t.length - 1, chart.d); const z = MB.liveSpan(d, seen); seen = z.q; if (!z.same) App.alerts?.(z.lo, z.hi, now()); if (k === 'new') App.ixAlerts?.(); App.ind?.sync(); App.panel?.('t');
   }
   LV.older = () => { LV.main?.older(); };
-  LV.pineT = () => { const s = Math.max(5, Math.min(60, LV.ms / 100)); return Math.floor((LV.main?.at || Date.now()) / 1000 / s) * s / 60; }; // les codes Pine sont recalculés toutes les 5 secondes, moins souvent s'ils sont lourds
+  let pt = null, pz = 0; LV.pineT = () => { // heure du dernier prix lu par les codes Pine. Elle ne recule jamais : sinon le dessin serait pris pour du futur, effacé, puis refait
+    const f = LV.main, at = (f?.at || Date.now()) / 6e4, s = 1000 * Math.max(5, Math.min(60, LV.ms / 100)); if (pt?.f !== f) pt = { f, t: at, c: Date.now() }; else if (at > pt.t) { const r = pt.c + s - Date.now(); if (r <= 0) { pt.t = at; pt.c = Date.now(); } else pz ||= setTimeout(() => { pz = 0; App.ind?.sync(); }, r + 20); } return pt.t; }; // les codes Pine sont recalculés toutes les 5 secondes, moins souvent s'ils sont lourds
 
   // ---- allumer, éteindre
   const bye = () => { no++; LV.main = null; err = null; for (const q of G.L) if (q.lv) { q.lv.leave(q.lvf); q.lv = null; q.key = null; } for (const f of [...LV.F.values()]) for (const w of [...f.who]) if (!w.al) f.leave(w); watch = null; /* les alertes gardent leur flux : elles marchent aussi quand le chart n'est pas en live */ LV.days = {}; for (const s in sn) delete sn[s]; };

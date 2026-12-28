@@ -31,7 +31,7 @@
           try { const r = await rpc(App.NW - 1, { op: 'ind', ...(lv ? { bars: lv } : {}), code: src(i), sym, tf, years: m.years, T, all, warm: Math.max(m.first ?? m.from, T - DAYS[tf] * (phone() ? 1 : 1.6) * 1440) }); if (lv) App.live.ms = performance.now() - t0; r.d.T = r.t; memo.set(k, r.d); if (memo.size > 90) memo.delete(memo.keys().next().value); const d = r.d; if (!(d.boxes.length + d.segs.length + d.labels.length + d.lines.length + d.shapes.length + d.bg.length) && !X['e' + i + w]) { X['e' + i + w] = 1; toast(`« ${name(i)} » ne dessine rien sur ${sym} en ${TFN[tf]}. Essaie un autre timeframe.`, 6000); } }
           catch (e) { const s = App.explain(e); bad.set(k0, s ? s.split('\n')[0] : 'erreur'); toast(`« ${name(i)} » ne marche pas ici. ${s ? s.split('\n')[0] : ''}`, 8000); }
         }
-        if (where() !== w) continue; const now = last(); if (T <= now) { const Q = have(T); if (Q.length) { X.k = w; X.T = T; } put(Q); } if (T === now && good().every((i) => memo.has(key(i, T)))) break;
+        if (where() !== w) continue; const now = last(); if (T <= now) { const Q = have(T); if (Q.length) { X.k = w; X.T = T; if (md() === 'l') for (const q of [...memo.keys()]) if (q.includes('|l|') && !q.endsWith('|l|' + T)) memo.delete(q); /* live : garder seulement le dernier calcul */ } put(Q); } if (T === now && good().every((i) => memo.has(key(i, T)))) break;
       }
     } finally { X.busy = false; names(); }
   }
