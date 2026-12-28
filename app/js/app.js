@@ -53,7 +53,7 @@
   const tvTf = App.tvTf = (tf) => MB.big(tf) ? { D: '1J', W: '1S', M: '1M' }[tf] : +tf < 60 ? tf : +tf / 60 + 'h'; // comme sur TradingView : 5, 15, 1h
   function legend(i, d) { // nom du marché, timeframe, source ; puis O H L C de la couleur de la bougie
     if (!d || !d.t.length) return; const f = (x) => chart.fmt(x), up = d.c[i] >= d.o[i];
-    const lv = App.live?.on && MB.LIVE[S.sym], sg1 = `<span class="${up ? 'u' : 'd'}">`; $('legend').innerHTML = `<span class="lgt">${S.sym}<i>·</i>${tvTf(S.tf)}${lv ? `<i class="pc">·</i><em class="pc">${MB.LIVESRC[lv.src].n}</em><u title="Prix live"></u>` : ''}</span>` + (S.cv?.oh === false ? '' : `<span class="ohl"><span>O <b>${f(d.o[i])}</b></span><span>H <b>${f(d.h[i])}</b></span><span>L <b>${f(d.l[i])}</b></span><span>C <b>${f(d.c[i])}</b></span>${sg1}${sg((d.c[i] / d.o[i] - 1) * 100, 2, ' %')}</span></span>`.replace(/<b>/g, `<b class="${up ? 'u' : 'd'}">`));
+    const lv = App.live?.on && MB.LIVE[S.sym], sg1 = `<span class="${up ? 'u' : 'd'}">`; $('legend').innerHTML = `<span class="lgt">${S.sym}<i>·</i>${tvTf(S.tf)}${lv ? `<i class="pc">·</i><em class="pc">${MB.LIVESRC[lv.src].n}${MB.spotOn(S.sym) ? ', spot' : ''}</em><u title="Prix live"></u>` : ''}</span>` + (S.cv?.oh === false ? '' : `<span class="ohl"><span>O <b>${f(d.o[i])}</b></span><span>H <b>${f(d.h[i])}</b></span><span>L <b>${f(d.l[i])}</b></span><span>C <b>${f(d.c[i])}</b></span>${sg1}${sg((d.c[i] / d.o[i] - 1) * 100, 2, ' %')}</span></span>`.replace(/<b>/g, `<b class="${up ? 'u' : 'd'}">`));
   }
   function legendTrade(t, u0) {
     $('tinfo').hidden = !t;

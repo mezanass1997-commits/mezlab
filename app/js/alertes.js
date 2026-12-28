@@ -39,7 +39,7 @@
 
   // ---- application Android (APK 1.3) : app cachée ou fermée, le service du téléphone prend la suite avec veille.html. Il reçoit les codes et les prix à surveiller, et rend ce qu'il a annoncé
   const N = self.MezAndroid, VE = C.ve = typeof N?.veille === 'function'; let ready = false, tg = 0, last = null, RT = { n: true, b: true };
-  const prices = () => Object.keys(Q).flatMap((s) => LV.priceAl(s).map((q) => ({ id: q.id, sym: s, p: q.p[0][1] }))), conf = () => ({ v: 1, at: now(), skew: MB.skew, lwk: !!S.lwk, codes: S.cal.filter((a) => a.on && src(a.id) && Q[a.sym]).map((a) => ({ k: a.k, n: name(a.id), code: App.ind.src(a.id), sym: a.sym, tf: a.tf, wk: a.wk, w: a.w, t0: a.t0, seen: a.seen })), px: prices() });
+  const prices = () => Object.keys(Q).flatMap((s) => LV.priceAl(s).map((q) => ({ id: q.id, sym: s, p: q.p[0][1] }))), conf = () => ({ v: 1, at: now(), skew: MB.skew, lwk: !!S.lwk, spot: MB.spot, codes: S.cal.filter((a) => a.on && src(a.id) && Q[a.sym]).map((a) => ({ k: a.k, n: name(a.id), code: App.ind.src(a.id), sym: a.sym, tf: a.tf, wk: a.wk, w: a.w, t0: a.t0, seen: a.seen })), px: prices() });
   const send = () => { clearTimeout(tg); tg = 0; const c = conf(), n = c.codes.length + c.px.length; if (S.fond && !n && S.cal.some((a) => a.on)) return; /* codes pas encore chargés */ const s = S.fond && n ? JSON.stringify(c) : ''; if (s === '' && last === '') return; last = s; try { N.veille(s); } catch { /* ancienne application */ } }, give = () => { if (!VE || !ready || document.hidden) return; clearTimeout(tg); tg = setTimeout(send, 300); };
   C.bg = () => VE && !!S.fond && (S.cal.some((a) => a.on) || prices().length > 0);
   const back = () => { // retour dans l'app : signaux annoncés par le téléphone
