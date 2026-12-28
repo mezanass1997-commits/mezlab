@@ -10,7 +10,7 @@
 Tout est gardé en UTC.
 
 ## Prix live
-`app/js/sources.js` et `live.js` : bougies en direct de sources publiques, sans compte ni clé (Binance, Hyperliquid, Kraken), demandées par le navigateur lui-même. Le backtest et le replay n'utilisent jamais ces prix. `alertes.js` : alertes sur les signaux d'un code Pine, tant que l'app est ouverte.
+`app/js/sources.js` et `live.js` : bougies en direct de sources publiques, sans compte ni clé (Binance, Hyperliquid, Kraken), demandées par le navigateur lui-même. Le backtest et le replay n'utilisent jamais ces prix. `alertes.js` : alertes sur les signaux d'un code Pine, tant que l'app est ouverte. Avec l'application Android 1.3, elles continuent app fermée : `android/src/com/mezlab/app/Veille.java` garde `app/veille.html` en marche sans écran. Aucun serveur : les codes restent sur le téléphone.
 
 ## Version en un seul fichier
 `python3 tools/html.py DOSSIER_POLICES DOSSIER_SORTIE` fabrique `MezLab.html` (5m à 1D) et `MezLab-complet.html` (avec 1m et 3m). S'ouvre par double-clic, sans Internet. Polices : fichiers `*-latin-wght-normal.woff2` de `@fontsource-variable/red-hat-text`, `red-hat-display` et `red-hat-mono`.

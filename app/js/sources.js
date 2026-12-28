@@ -29,6 +29,14 @@
   };
   // prix touchés depuis la dernière fois, mèches comprises, même après une coupure. z = ce que la fois d'avant a rendu (q)
   MB.liveSpan = (d, z) => { const n = d.t.length - 1, q = { t: d.t[n], h: d.h[n], l: d.l[n], c: d.c[n] }; if (!z) return { q, lo: q.c, hi: q.c, same: true }; let lo = Math.min(z.c, q.c), hi = Math.max(z.c, q.c); for (let i = MB.find(d.t, z.t); i <= n; i++) { const s = d.t[i] === z.t; if (!s || d.h[i] > z.h) hi = Math.max(hi, d.h[i]); if (!s || d.l[i] < z.l) lo = Math.min(lo, d.l[i]); } return { q, lo, hi, same: lo === hi }; };
+  // ---- signaux d'un code : partagé par l'app (alertes.js) et par la page cachée du téléphone (veille.js)
+  MB.liveClosed = (d, w, T) => { let n = d.t.length; while (n && d.t[n - 1] + w > T) n--; return n; }; // combien de bougies sont fermées à la minute T
+  MB.liveCut = (d, n, sym, tf, wk, max) => { const L = ['t', 'o', 'h', 'l', 'c', 'v'], a = Math.max(0, n - max), w = MB.tfMin(tf); let I = null; if (wk) { I = []; for (let i = a; i < n; i++) if (MB.openAt(sym, d.t[i]) || MB.openAt(sym, d.t[i] + w - 1)) I.push(i); } const o = {}; for (const k of L) o[k] = I ? Float64Array.from(I, (i) => d[k][i]) : d[k].slice(a, n); return o; }; // les dernières bougies, wk : sans le week-end
+  const sid = MB.sigId = (e) => [e.t, e.d, e.s || ''].join('|'), num = Number.isFinite;
+  // nouveaux signaux de l'alerte a dans g (réponse de « sig ») : nw à annoncer, late trop vieux. z = dernière bougie fermée. Met à jour a.seen et a.t0
+  MB.sigNew = (a, g, z, w, T) => { const N = (g.L.find((q) => q.k === a.w)?.at || []).filter((e) => e.t > a.t0 && (g.strat || e.t <= z) && !a.seen.includes(sid(e))); if (N.length) a.seen = [...N.map(sid), ...a.seen].slice(0, 60); a.t0 = Math.max(a.t0, z - 20 * w); const late = N.filter((e) => T - e.t > 3 * w); return { late, nw: N.filter((e) => !late.includes(e)) }; };
+  MB.sigText = (e, f) => `${e.s || (e.d > 0 ? 'Achat' : 'Vente')}${num(e.e) ? ' à ' + f(e.e) : ''}${num(e.sl) ? ', SL ' + f(e.sl) : ''}${num(e.tp) ? ', TP ' + f(e.tp) : ''}`;
+  MB.liveFmt = (sym, p) => { const s = p.toFixed(MB.LIVE[sym].dec).split('.'); return s[0].replace(/(\d)(?=(\d{3})+$)/g, '$1 ') + (s[1] ? ',' + s[1] : ''); };
   // ---- une suite de bougies qui grandit : la dernière change, une nouvelle arrive, le passé peut s'ajouter devant
   const K = ['t', 'o', 'h', 'l', 'c', 'v'];
   MB.Serie = class {

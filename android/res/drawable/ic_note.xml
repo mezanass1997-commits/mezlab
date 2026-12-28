@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- petite icône des notifications : Android garde seulement la forme, le M est donc un trou -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+  <path android:fillColor="#ffffff" android:fillType="evenOdd" android:pathData="M256 8L328.6 80.6H431.4V183.4L504 256L431.4 328.6V431.4H328.6L256 504L183.4 431.4H80.6V328.6L8 256L80.6 183.4V80.6H183.4zM138 153H194L256 244L318 153H374V359H318V230L256 321L194 230V359H138z"/>
+</vector>
