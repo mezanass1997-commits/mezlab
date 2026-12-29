@@ -4,3 +4,4 @@
 
 - 25/12/2026 : bougies jusqu’au 24/12/2026
 - 28/12/2026 : bougies jusqu’au 27/12/2026
+- 29/12/2026 : bougies jusqu’au 28/12/2026
