@@ -143,7 +143,10 @@
     done() { for (const id of [...this.more]) if (id === this.sel || !this.items.some((q) => q.id === id)) this.more.delete(id); this.on.change?.(this.items); this.on.select?.(this.items.find((q) => q.id === this.sel) || null); this.c.draw(); }
     pick(k) { this.tool = k; this.tmp = null; this.sel = null; this.more.clear(); this.on.tool?.(k); this.on.select?.(null); this.c.draw(); }
     remove(id) { this.remember(); this.items = this.items.filter((q) => q.id !== id); this.sel = null; this.done(); }
-    clear() { if (!this.items.length) return; this.remember(); this.items = []; this.sel = null; this.done(); }
+    // une alerte du live ne se voit pas pendant un replay (et l'inverse) : « tout supprimer » ne touche que ce qui appartient à l'écran d'ici
+    away(it) { return it.k === 'al' && !!it.live !== (this.wk === 'wl'); }
+    get mine() { return this.items.filter((q) => !this.away(q)); }
+    clear() { const n = this.mine.length; if (!n) return 0; this.remember(); this.items = this.items.filter((q) => this.away(q)); this.sel = null; this.done(); return n; }
     item() { return this.items.find((q) => q.id === this.sel); }
     clone(it) { const c = this.c, q = JSON.parse(JSON.stringify(it)), di = Math.max(2, Math.round(18 / c.bw)); q.id = uid(); delete q.lock; q.p = it.p.map((p) => [c.timeAt(Math.round(c.indexOf(p[0])) + di), c.P(c.Y(p[1]) + 16)]); this.remember(); this.items.push(q); this.sel = q.id; this.done(); return q; }
     order(it, front) { this.remember(); this.items = this.items.filter((q) => q !== it); if (front) this.items.push(it); else this.items.unshift(it); this.done(); }
@@ -220,7 +223,7 @@
       return null;
     }
     // ---- dessin
-    shown(it) { return !it.hide && !(it.k === 'al' && !!it.live !== (this.wk === 'wl')) && !(it.hid && it.hid.includes(MB.tfKey(this.c.tf))); }
+    shown(it) { return !it.hide && !this.away(it) && !(it.hid && it.hid.includes(MB.tfKey(this.c.tf))); }
     geo(it, txt) {
       const ch = this.c, D = this, W = ch.pw, H = ch.mainH || ch.H, P = it.p.map((p) => this.xy(p)), q = { l: [], f: [], t: [] }, w0 = st(it, 'w') ?? 1.5, d0 = st(it, 'd') ?? 0, al = (st(it, 'al') ?? 14) / 100, cx = ch.cx, fs = st(it, 'fs') || 12;
       const s = { it, P, ch, W, H, txt, sel: it.id === D.sel, lv: MB.drawLv(it),
