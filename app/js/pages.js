@@ -66,7 +66,7 @@
   }
 
   // ---- graphiques
-  const nice = (lo, hi, n) => { const raw = (hi - lo || 1) / n, e = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].find((q) => q * e >= raw) * e; return [Math.floor(lo / st + 1e-9) * st, Math.ceil(hi / st - 1e-9) * st, st]; }, svg = (W, H, g, l) => `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${l}">${g}</svg>`, tick = (v, st, u) => (v < -1e-9 ? '−' : '') + nb(Math.abs(v), st < 1 ? 1 : 0) + u;
+  const nice = (lo, hi, n) => { const raw = (hi - lo || 1) / n, e = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].find((q) => q * e >= raw) * e; return [Math.floor(lo / st + 1e-9) * st, Math.ceil(hi / st - 1e-9) * st, st]; }, svg = (W, H, g, l) => `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${l}">${g}</svg>`, tick = (v, st, u) => (v < -1e-9 ? '−' : '') + nb(Math.abs(v), decs(st)) + u, decs = (st) => { let d = 0; while (d < 4 && Math.abs(st * 10 ** d - Math.round(st * 10 ** d)) > 1e-6) d++; return d; }; // graduations tous les 0,05 : deux chiffres, sinon −0,1 est écrit deux fois
   function bars(W, H, L, V, tip, u, colors) { // colonnes, une ou deux séries
     const K = Array.isArray(V[0]) ? V : [V], all = K.flat(), [lo, hi, st] = nice(Math.min(0, ...all), Math.max(0, ...all), 4), l = 46, t = 10, b = 24, Y = (v) => t + (hi - v) / (hi - lo || 1) * (H - t - b), w = (W - l - 4) / L.length, bw = Math.min(24, Math.floor((w * .7 - 2 * (K.length - 1)) / K.length)); let g = '';
     for (let v = lo; v <= hi + st / 2; v += st) g += `<line x1="${l}" x2="${W - 4}" y1="${Y(v)}" y2="${Y(v)}" class="${Math.abs(v) < st / 9 ? 'z' : ''}"/><text x="${l - 7}" y="${Y(v) + 4}" text-anchor="end">${tick(v, st, u)}</text>`;

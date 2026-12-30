@@ -32,8 +32,10 @@
 
   // ---- 1. backtest automatique
   async function backtest() {
-    if (L.job || App.running) return; const d = App.draft; if (!d.src.trim()) { App.page('pine'); toast('Colle d’abord ton code Pine, puis reviens dans Labo.'); return; } L.on = { p: 0 }; draw(); const ok = await new Promise((r) => App.run({ stay: 1, done: r }).catch(() => r(false))); L.on = null; if (ok) toast('Backtest fini : ' + App.R.sim.stats.n + ' trades.'); draw();
+    if (L.job || App.running) return; const d = App.draft; if (!d.src.trim()) { App.page('pine'); toast('Colle d’abord ton code Pine, puis reviens dans Labo.'); return; } L.on = { p: 0 }; draw(); voir('#lOnT'); const ok = await new Promise((r) => App.run({ stay: 1, done: r }).catch(() => r(false))); L.on = null; if (ok) toast('Backtest fini : ' + App.R.sim.stats.n + ' trades.'); draw(); if (ok) voir('.col:last-child > :first-child');
   }
+  // téléphone : ce qui vient de changer est plus bas que l'écran, on y descend
+  const voir = (q) => { const B = $('lB'), e = B.querySelector(q)?.closest('.col > *'); if (!phone() || !e || App.app.dataset.page !== 'labo' || L.tab !== 'bt') return; const b = B.getBoundingClientRect(), r = e.getBoundingClientRect(); if (r.top < b.top || r.top > b.bottom - Math.min(150, r.height)) B.scrollTop += r.top - b.top - 8; };
   A.lRun = backtest;
   function inputs() {
     const P = params(), G = {}; for (const p of P) (G[p.group || 'Paramètres'] ??= []).push(p); const ch = P.filter((p) => val(p) !== p.val && !(p === spP() && realOn())).length;

@@ -46,7 +46,8 @@
     } catch (e) { if (n === loading) { part = false; if (chart.d) { toast('Toute l’histoire du marché n’est pas arrivée. Vérifie ta connexion et recharge la page.', 8000); return; } chart.msg = 'Impossible de charger les bougies. Vérifie ta connexion.'; chart.draw(); toast(e.message); } }
   }
   async function live0(n, keep) { // prix live : les bougies de la source (live.js), pas nos fichiers
-    if (!keep && !App.live.has(S.sym, S.tf)) { bars = null; chart.d = null; chart.msg = 'Connexion au prix live…'; chart.draw(); $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}</span>`; } let f = null, m = ''; try { f = await App.live.open(S.sym, S.tf); } catch (e) { m = e.message; } if (n !== loading) return;
+    if (!keep && !App.live.has(S.sym, S.tf)) { bars = null; chart.d = null; chart.msg = 'Connexion au prix live…'; chart.draw(); $('legend').innerHTML = `<span><b>${S.sym}</b> ${TFN[S.tf]}</span>`; } let f = null, m = '', stop = false; try { f = await App.live.open(S.sym, S.tf); } catch (e) { m = e.message; stop = !!e.stop; } if (n !== loading) return;
+    if (!f && m && App.live.fall) return App.live.fall(m, stop); // la source ne répond pas : nos bougies à la place d'un chart vide
     if (!f) { bars = null; chart.d = null; chart.msg = m || 'Pas de prix live.'; chart.draw(); App.barsReady?.(); App.splashOff?.(); return; } bars = f.D; chart.set(bars, tfMin(S.tf), f.dec, keep); legend(bars.t.length - 1, bars); overlay(); App.barsReady?.(); App.splashOff?.();
   }
   function older() { if (App.live?.on && MB.LIVE[S.sym]) { App.live.older(); return; } const m = info(S.sym); if (!bars || tfMin(S.tf) >= 5 || barsFrom <= m.from || older.busy) return; older.busy = true; barsFrom = Math.max(m.from, barsFrom - (S.tf === '1' ? 180 : 365) * 1440); loadBars(true).finally(() => { older.busy = false; }); }
@@ -94,7 +95,7 @@
   }
   function closePop() { pop = null; $('pops').textContent = ''; openPop.btn?.classList.remove('on'); openPop.btn?.setAttribute('aria-expanded', 'false'); App.closed?.(); }
   const rePop = () => { const k = pop, b = openPop.btn; if (k) { const y = document.querySelector('.pop')?.scrollTop; App.re = true; closePop(); openPop(k, b); App.re = false; const el = document.querySelector('.pop'); if (el && y) el.scrollTop = y; } };
-  let tt = 0; const toast = (s, ms = 4500) => { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, ms); };
+  let tt = 0; const toast = (s, ms = 4500) => { $('toast').style.removeProperty('bottom'); $('toast').textContent = s; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; }, ms); };
 
   function setSym(sym, tf) {
         const ch = sym !== S.sym || tf !== S.tf; S.sym = sym; S.tf = tf; saveSet(); heads();
