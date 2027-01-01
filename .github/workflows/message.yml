@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 90
     env:
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-      TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+      TELEGRAM_CHAT: '@mezlab_analyse' # canal public t.me/mezlab_analyse, le bot @mezlab_analyse_bot en est administrateur
       ESSAI: ${{ inputs.essai && '--essai' || '' }}
     steps:
       - uses: actions/checkout@v4

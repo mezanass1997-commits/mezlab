@@ -1,5 +1,5 @@
 // Message du matin sur Telegram. node tools/message.cjs attendre : attend 8h au Maroc. node tools/message.cjs envoyer [--essai] : envoie une seule fois par jour.
-// Réglage : secrets GitHub TELEGRAM_TOKEN (le bot) et TELEGRAM_CHAT (@nom du canal public, ou le numéro d’un compte ou d’un groupe). Ils ne sont jamais écrits dans le journal, qui est public.
+// Réglage : secret GitHub TELEGRAM_TOKEN (le bot), et TELEGRAM_CHAT dans message.yml (@nom du canal public). Le token n'est jamais écrit dans le journal, qui est public.
 const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..'), J = path.join(R, 'app/js/'), MARK = path.join(R, '.github/message-envoye.txt'), { TELEGRAM_TOKEN: T, TELEGRAM_CHAT: C, GITHUB_OUTPUT: OUT } = process.env;
 globalThis.MB = require(J + 'data.js'); require(J + 'market.js'); require(J + 'fonda.js');
 const rd = (f) => { try { return JSON.parse(fs.readFileSync(path.join(R, 'app/fonda', f), 'utf8')); } catch { return null; } }, d = new Date(), day = d.toISOString().slice(0, 10), m = d.getUTCHours() * 60 + d.getUTCMinutes(), test = process.argv.includes('--essai'); // le Maroc est à GMT toute l'année
