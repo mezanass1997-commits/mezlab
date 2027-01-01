@@ -1,0 +1,42 @@
+name: Message du matin
+# Lancé par « Rapport du matin » et « Analyse du jour ». Attend 8h au Maroc, puis envoie une seule fois par jour. « essai » envoie tout de suite.
+on:
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: Envoyer un message d'essai maintenant
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: message
+jobs:
+  message:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+      ESSAI: ${{ inputs.essai && '--essai' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: a
+        name: Attendre 8h
+        run: node tools/message.cjs attendre $ESSAI
+      - name: Prendre la dernière analyse
+        if: steps.a.outputs.pret == 'oui'
+        run: git pull -q --ff-only origin main
+      - id: e
+        name: Envoyer
+        if: steps.a.outputs.pret == 'oui'
+        run: node tools/message.cjs envoyer $ESSAI
+      - name: Noter que c'est envoyé
+        if: steps.e.outputs.envoye == 'oui'
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/message-envoye.txt; git commit -qm 'Message du matin envoyé'
+          ok=; for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && { ok=1; break; }; sleep 5; done; [ -n "$ok" ]
