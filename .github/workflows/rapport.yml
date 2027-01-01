@@ -1,0 +1,35 @@
+name: Rapport du matin
+# La tâche planifiée de Claude pousse app/fonda/rapport.json sur la branche rapport-du-jour. Ici : contrôle, puis mise en ligne. Seul ce fichier est repris de la branche.
+on:
+  push:
+    branches: [rapport-du-jour]
+    paths: ['app/fonda/rapport.json']
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: fonda
+jobs:
+  rapport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Prendre et contrôler le rapport
+        run: |
+          git fetch -q --depth=1 origin rapport-du-jour
+          git show FETCH_HEAD:app/fonda/rapport.json > /tmp/rapport.json
+          node tools/rapport.cjs /tmp/rapport.json --jour
+          mkdir -p app/fonda; cp /tmp/rapport.json app/fonda/rapport.json
+      - name: Mettre en ligne
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/fonda/rapport.json; git diff --cached --quiet && exit 0; git commit -qm 'Rapport du matin'
+          ok=; for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && { ok=1; break; }; sleep 5; done; [ -n "$ok" ]
+          gh workflow run pages.yml --ref main

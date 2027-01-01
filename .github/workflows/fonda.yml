@@ -1,0 +1,36 @@
+name: Analyse du jour
+# Du lundi au vendredi, 3 passages : avant Londres, avant New York et l'après-midi. GitHub peut les lancer avec du retard.
+# Le premier passage du jour fixe le biais qui sera vérifié le lendemain. Un changement de ce fichier le lance aussi.
+on:
+  schedule:
+    - cron: '11 4 * * 1-5'
+    - cron: '41 9 * * 1-5'
+    - cron: '11 15 * * 1-5'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/fonda.yml', 'tools/fonda.cjs']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: fonda
+jobs:
+  fonda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Lire les marchés, le calendrier et les titres
+        run: node tools/fonda.cjs
+      - name: Mettre en ligne
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add app/fonda/jour.json; git commit -qm 'Analyse du jour'
+          ok=; for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && { ok=1; break; }; sleep 5; done; [ -n "$ok" ]
+          gh workflow run pages.yml --ref main
