@@ -21,6 +21,7 @@ Le robot `.github/workflows/donnees.yml` passe du mardi au samedi, et du 2 au 6 
 ## Analyse du jour (page Fondamental)
 `js/fonda.js` calcule le biais de chaque marché, `js/fondapage.js` l'affiche. Note de -100 à 100 : taux, dollar, peur et pétrole (50 %), chart en journée (30 %), sens des nouvelles lu par mots-clés (20 %). Bullish à partir de +20, bearish à partir de -20. Ces réglages sont des choix, pas le résultat d'un backtest : la page compte les biais justes jour après jour (`H` dans `app/fonda/jour.json`).
 - Robot `.github/workflows/fonda.yml`, du lundi au vendredi, 3 passages : `node tools/fonda.cjs` lit TradingView (prix, titres), Forex Factory (calendrier de la semaine, une seule demande par passage) et la Fed, sans clé ni compte, puis écrit `app/fonda/jour.json`. Si le robot est en retard, la page calcule elle-même avec les prix du moment.
+- Rapport du robot : phrases fixes en arabe remplies avec les chiffres du jour (`F.why`, `F.nums`, `F.geo`, `F.plan`), pour les 9 marchés, heures en GMT. Les titres restent en français : la source arabe en donne beaucoup moins.
 - Rapport de Claude (XAUUSD et US100) : une tâche planifiée pousse `app/fonda/rapport.json` sur la branche `rapport-du-jour` ; `.github/workflows/rapport.yml` le contrôle (`tools/rapport.cjs`) et le met en ligne. La page cache un rapport trop vieux.
 
 ## Firebase
