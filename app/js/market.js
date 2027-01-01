@@ -34,6 +34,7 @@
     CHF: at('2019-01-01:-0.75 2022-06-17:-0.25 2022-09-23:0.5 2022-12-16:1 2023-03-24:1.5 2023-06-23:1.75 2024-03-22:1.5 2024-06-21:1.25 2024-09-27:1 2024-12-13:0.5 2025-03-21:0.25 2025-06-20:0')
   };
   const rate = (c, t) => { const R = RATES[c]; if (!R) return 0; let v = R[0][1]; for (const [a, x] of R) { if (a > t) break; v = x; } return v; };
+  MB.rateNow = (c, t) => { const R = RATES[c].filter((x) => x[0] <= t), a = R.at(-1), b = R.at(-2); return { v: a[1], t: a[0], up: b ? Math.sign(a[1] - b[1]) : 0 }; }; // taux du moment et sens du dernier changement
   const MARGE = { XAUUSD: 2.5, US100: 2.5, SP500: 2.5, BTCUSD: 10 };
   // coût d'une nuit simple, en prix (positif = tu paies). mode : 'est' ou [achat, vente]
   MB.swapNight = (sym, d, price, t, mode) => { if (!mode) return 0; if (Array.isArray(mode)) return mode[d > 0 ? 0 : 1] || 0; const fx = sym.length === 6 && !MARGE[sym], b = fx ? rate(sym.slice(0, 3), t) : 0, q = fx ? rate(sym.slice(3), t) : rate('USD', t); return -(d * (b - q) - (fx ? 1 : MARGE[sym])) / 100 * price / 365; };
