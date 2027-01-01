@@ -33,3 +33,4 @@ jobs:
           git add app/fonda/rapport.json; git diff --cached --quiet && exit 0; git commit -qm 'Rapport du matin'
           ok=; for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && { ok=1; break; }; sleep 5; done; [ -n "$ok" ]
           gh workflow run pages.yml --ref main
+          gh workflow run message.yml --ref main

@@ -1,8 +1,10 @@
 name: Analyse du jour
-# Du lundi au vendredi, 3 passages : avant Londres, avant New York et l'après-midi. GitHub peut les lancer avec du retard.
+# Du lundi au vendredi, 5 passages. GitHub les lance souvent avec plusieurs heures de retard : les premiers sont donc prévus dans la nuit.
 # Le premier passage du jour fixe le biais qui sera vérifié le lendemain. Un changement de ce fichier le lance aussi.
 on:
   schedule:
+    - cron: '47 23 * * 0-4'
+    - cron: '33 1 * * 1-5'
     - cron: '11 4 * * 1-5'
     - cron: '41 9 * * 1-5'
     - cron: '11 15 * * 1-5'
@@ -34,3 +36,4 @@ jobs:
           git add app/fonda/jour.json; git commit -qm 'Analyse du jour'
           ok=; for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && { ok=1; break; }; sleep 5; done; [ -n "$ok" ]
           gh workflow run pages.yml --ref main
+          gh workflow run message.yml --ref main
