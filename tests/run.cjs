@@ -421,7 +421,7 @@ const load = async (f) => MB.decode(JSON.parse(fs.readFileSync(D + f)));
     const z = FD.read(rep({})), Z = FD.all(z.D, z.C, []); assert.equal(Object.keys(Z).length, 9); assert(Object.values(Z).every((r) => r.b === 0 && r.n === 0)); assert.equal(FD.score('US100', {}, {}, []), null);
   });
   await T('biais du jour : une part du chart ou des nouvelles change la note, et la confiance baisse quand elles s’opposent', () => {
-    const { D } = FD.read(rep({ 'TVC:US10Y': [4.2, 4.05, 5], 'TVC:DXY': [101, 100, 1.5], 'TVC:VIX': [22, 18, 25] })), dn = { US100: [90, 100, 110, 105, 95] }, hi = { US100: [120, 110, 100, 115, 105] }, a = FD.score('US100', D, dn, []), b = FD.score('US100', D, hi, []); assert(a.n < b.n); assert.equal(a.k, 2); assert(b.k < 2);
+    const { D } = FD.read(rep({ 'TVC:US10Y': [4.2, 4.05, 5], 'TVC:DXY': [101, 100, 1.5], 'TVC:VIX': [22, 18, 25] })), dn = { US100: [90, 100, 110, 105, 95] }, hi = { US100: [120, 110, 100, 115, 105] }, a = FD.score('US100', D, dn, []), b = FD.score('US100', D, hi, []); assert(a.n < b.n); assert.equal(a.k, 2); assert(b.k < 2); assert.match(FD.plan(a, D, dn.US100, String).ok[0], /reste sous 105/); assert.match(FD.plan({ ...a }, D, hi.US100, String).ok[0], /repasse sous 115/);
     const e = [{ e: { US100: -1 } }, { e: { US100: -1 } }]; assert(FD.score('US100', D, hi, e).n < b.n); assert.equal(FD.press([{ e: { US100: -1 } }], 'US100'), null);
   });
   await T('nouvelles : sujet, marchés touchés et sens, sans se tromper sur les cas ambigus', () => {
