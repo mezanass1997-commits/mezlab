@@ -69,6 +69,9 @@
   F.evn = (x) => ANN.find((q) => q[0].test(x.n + ' '))?.[1] || lr(x.n); F.PA = { US: 'أمريكا', UE: 'منطقة اليورو', UK: 'بريطانيا', JP: 'اليابان', CA: 'كندا', CH: 'سويسرا' };
   // sessions du jour de la minute t : [nom arabe, ouverture, fermeture]. Tokyo et Londres et New York, heures des bourses ; l'heure change avec chaque pays
   F.sess = (t) => { const at = (z, m) => { const u = Math.floor(t / 1440) * 1440 + m; return u - MB.tzOffset(z, u); }, T = [at('Asia/Tokyo', 540), at('Asia/Tokyo', 930)], L = [at('Europe/London', 480), at('Europe/London', 990)], N = [at('America/New_York', 570), at('America/New_York', 960)]; return [['آسيا (طوكيو)', ...T], ['لندن', ...L], ['نيويورك', ...N], ['تداخل لندن ونيويورك', N[0], L[1]]]; };
+  // horloges en haut de la page : pour chaque place, ouverte ou non, et l'heure du prochain changement (fermée le week-end, jours fériés non comptés)
+  F.CLK = [['Maroc', 'Africa/Casablanca'], ['Asie', 'Asia/Tokyo'], ['Londres', 'Europe/London'], ['New York', 'America/New_York']];
+  F.clock = (t) => F.CLK.map(([n, tz], i) => { const o = { n, tz, m: t + MB.tzOffset(tz, t) }; if (i) for (let d = 0; d < 8; d++) { const u = t + d * 1440; if ([0, 6].includes(new Date(u * 6e4).getUTCDay())) continue; const [, a, b] = F.sess(u)[i - 1]; if (t < b) { o.on = t >= a; o.at = o.on ? b : a; break; } } return o; });
   // message du matin (Telegram) : rapport de Claude s'il est du jour, sinon celui du robot. Heures du Maroc = GMT toute l'année depuis 2026
   F.message = (j, rp, now, url) => {
     const day = new Date(now * 6e4).toISOString().slice(0, 10), e = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), g2 = (t) => new Date(t * 6e4).toISOString().slice(11, 16), nm = (b, g) => b > 0 ? '🟢 Bullish' : b < 0 ? '🔴 Bearish' : g ? '⚪ Range' : '⚪ Neutral', CF = ['منخفض', 'متوسط', 'مرتفع'], ok = j?.day === day, cl = rp?.day === day && !F.rapport(rp).length ? rp : null; if (!ok && !cl) return null;
